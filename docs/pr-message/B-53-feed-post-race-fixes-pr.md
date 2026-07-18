@@ -7,6 +7,9 @@ CSS-context escaping issue in post-card image rendering. The changes stay inside
 the Track-B feed/post/reaction surface and preserve the existing backend API
 contracts.
 
+A review-discovered A04 layout regression is also fixed so the branch remains
+green under the full Playwright ticket suite.
+
 Closes #53
 
 ## Summary of Changes
@@ -52,6 +55,14 @@ Closes #53
   images render and non-upload URLs are not injected into the CSS `url()`
   context.
 
+### 5. Review Follow-up: A04 Chat Layout Stability
+- **Desktop split layout**: The chat roster and active conversation regions stay
+  visible together on desktop, satisfying the shared-shell layout contract.
+- **Mobile swap preserved**: Small screens still swap between roster and open
+  conversation with the existing back control.
+- **Regression coverage**: Added a chat conversation page unit test that proves
+  split layout keeps both panels visible through init, selection, and back.
+
 ## Verification Gate Satisfaction
 
 This PR fully satisfies the audit gate for issue **#53**:
@@ -66,11 +77,12 @@ This PR fully satisfies the audit gate for issue **#53**:
 ## Testing & Validation Verified
 
 ### Automated Test Suite
-- [x] `bun run policy` — PASS: Biome check clean, Vitest 37 files / 338 tests
+- [x] `bun run policy` — PASS: Biome check clean, Vitest 37 files / 339 tests
   passing
 - [x] `go test ./...` — PASS
 - [x] `make build` — PASS: backend and frontend servers compile
 - [x] `git diff --check` — PASS
+- [x] `make test-e2e` — PASS: Playwright ticket suite 21/21 passing
 - [x] Targeted Vitest for feed/post/reaction/post-card regressions — PASS
 
 ### QA Checklist
@@ -82,15 +94,14 @@ This PR fully satisfies the audit gate for issue **#53**:
 - [x] Non-upload image URLs do not reach post-card CSS `url()` markup
 - [x] Backend API contracts unchanged
 
-### Automated Behavioral Verification (E2E)
-- [N/A] No new Playwright flow added; this issue is covered by focused
-  unit-level race and DOM interaction regressions.
-
 ## Key Files Impacted
+- `SPA/features/chat/chat.conversation.page.js`
 - `SPA/features/feed/feed.page.js`
 - `SPA/features/post/post.page.js`
 - `SPA/features/post/post.reactions.bindings.js`
 - `SPA/features/post/post-card.views.js`
+- `SPA/features/shell/shell.views.js`
+- `SPA/tests/unit/features/chat/chat.conversation.page.test.js`
 - `SPA/tests/unit/features/feed/feed.page.test.js`
 - `SPA/tests/unit/features/post/post.page.test.js`
 - `SPA/tests/unit/features/post/post.reactions.bindings.test.js`

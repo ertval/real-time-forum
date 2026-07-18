@@ -23,6 +23,7 @@ const ATTACH_SELECTOR = '[data-conversation-attach]';
 const IMAGE_PREVIEW_SELECTOR = '[data-conversation-image-preview]';
 const IMAGE_THUMB_SELECTOR = '[data-conversation-image-thumb]';
 const IMAGE_CLEAR_SELECTOR = '[data-conversation-image-clear]';
+const SPLIT_LAYOUT_QUERY = '(min-width: 861px)';
 
 // Outbound composer submissions are published as this DOM event; the app shell
 // owns the socket and forwards it as a dm.send frame. Keeps the conversation
@@ -76,21 +77,36 @@ export function initChatConversation(options = {}) {
 	// be matched to the active thread.
 	const state = { recipientId: 0, username: '', isOnline: false };
 
-	// The roster (user list) and the conversation share one panel slot, like
-	// Messenger: the list shows by default, selecting a user swaps to the open
-	// thread, and the in-header back arrow returns to the list. Toggling is done
-	// by hiding one panel and showing the other.
+	// Small screens use one chat slot, while desktop keeps roster and
+	// conversation as persistent panels in the sticky chat column.
 	const rosterRoot = documentRef.querySelector(ROSTER_ROOT_SELECTOR);
+
+	function usesSplitLayout() {
+		if (typeof windowRef.matchMedia !== 'function') {
+			return false;
+		}
+		return windowRef.matchMedia(SPLIT_LAYOUT_QUERY).matches;
+	}
 
 	function showConversationPanel() {
 		activeRoot.removeAttribute?.('hidden');
+		if (usesSplitLayout()) {
+			rosterRoot?.removeAttribute?.('hidden');
+			return;
+		}
 		rosterRoot?.setAttribute?.('hidden', '');
 	}
 
 	function showRosterPanel() {
-		activeRoot.setAttribute?.('hidden', '');
 		rosterRoot?.removeAttribute?.('hidden');
+		if (usesSplitLayout()) {
+			activeRoot.removeAttribute?.('hidden');
+			return;
+		}
+		activeRoot.setAttribute?.('hidden', '');
 	}
+
+	showRosterPanel();
 
 	// Minimise the open thread and return to the user list. Clearing
 	// recipientId stops live dm.message frames from targeting the closed thread.
