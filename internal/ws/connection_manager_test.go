@@ -7,6 +7,7 @@
 package ws
 
 import (
+	"sync"
 	"testing"
 )
 
@@ -119,6 +120,40 @@ func TestSetCallbacks_NilSafe(t *testing.T) {
 	h := NewHub()
 	c, _ := h.Add(1, nil)
 	h.Remove(1, c)
+}
+
+// TestConcurrentAddRemove hammers Add/Remove from many goroutines against a
+// single Hub and then asserts the Hub settles back to empty. It is meaningless
+// without -race: the presence map (connections) is the exact data structure the
+// unit-level suite otherwise never touches concurrently.
+func TestConcurrentAddRemove(t *testing.T) {
+	const users = 32
+	const opsPerUser = 200
+
+	h := NewHub()
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+
+	for u := 0; u < users; u++ {
+		uid := int64(u + 1)
+		for i := 0; i < opsPerUser; i++ {
+			wg.Add(1)
+			go func(id int64) {
+				defer wg.Done()
+				<-start
+				c, _ := h.Add(id, nil)
+				h.Remove(id, c)
+			}(uid)
+		}
+	}
+
+	close(start)
+	wg.Wait()
+
+	if got := h.GetOnlineUserIDs(); len(got) != 0 {
+		t.Errorf("hub leaked %d users after concurrent Add/Remove: %v", len(got), got)
+	}
 }
 
 func sliceEq(a, b []int64) bool {

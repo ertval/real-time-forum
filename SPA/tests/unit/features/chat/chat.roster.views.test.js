@@ -97,6 +97,20 @@ describe('renderRosterList', () => {
 		expect(renderRosterList(undefined)).toContain('chat-panel__empty');
 	});
 
+	test('renders a profile link to /profile/<user_id>', () => {
+		const html = renderRosterItem({
+			user_id: 7,
+			username: 'maria',
+			is_online: true,
+			last_message_preview: null,
+		});
+
+		expect(html).toContain('href="/profile/7"');
+		expect(html).toContain('data-link');
+		expect(html).toContain('profile-link');
+		expect(html).toContain('>maria</a>');
+	});
+
 	test('username is HTML-escaped', () => {
 		const html = renderRosterItem({
 			user_id: 1,

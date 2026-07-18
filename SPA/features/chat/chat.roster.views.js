@@ -27,7 +27,7 @@ export function renderRosterItem(entry) {
 			role="button"
 			aria-pressed="false">
 			<span class="${presenceClass}" aria-label="${presenceLabel}"></span>
-			<span class="chat-roster__name">${escapeHTML(username)}</span>
+			<span class="chat-roster__name"><a data-link class="profile-link" href="/profile/${userId}">${escapeHTML(username)}</a></span>
 			${previewMarkup}
 		</li>
 	`;
