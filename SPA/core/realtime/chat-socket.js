@@ -133,9 +133,5 @@ export function createChatSocket(options = {}) {
 		close,
 		send,
 		isOpen,
-		// Resource Management: `using socket = createChatSocket(...)` auto-closes.
-		[Symbol.dispose]() {
-			close();
-		},
 	};
 }

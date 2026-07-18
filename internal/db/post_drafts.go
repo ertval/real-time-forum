@@ -193,3 +193,27 @@ func DraftDelete(
 	}
 	return nil
 }
+
+func DraftGetImageURLByID(
+	ctx context.Context,
+	db *sql.DB,
+	userID, draftID int64,
+) (*string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	var imageURL sql.NullString
+	err := db.QueryRowContext(ctx, `
+		SELECT image_url
+		FROM posts
+		WHERE id = ? AND author_id = ? AND status = 'draft'
+	`, draftID, userID).Scan(&imageURL)
+	if err != nil {
+		return nil, err
+	}
+	if !imageURL.Valid {
+		return nil, nil
+	}
+	value := imageURL.String
+	return &value, nil
+}
