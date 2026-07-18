@@ -99,6 +99,35 @@ export function renderCommentReactions(comment) {
 	return renderReactions(comment, 'comment');
 }
 
+function normalizeUploadImageURL(value) {
+	const url = typeof value === 'string' ? value.trim() : '';
+	if (!url?.startsWith('/static/uploads/')) {
+		return '';
+	}
+
+	try {
+		const parsed = new URL(url, 'https://forum.local');
+		if (
+			parsed.origin !== 'https://forum.local' ||
+			!parsed.pathname.startsWith('/static/uploads/')
+		) {
+			return '';
+		}
+		return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+	} catch {
+		return '';
+	}
+}
+
+function escapeCSSURL(value) {
+	return String(value)
+		.replaceAll('\\', '\\\\')
+		.replaceAll("'", "\\'")
+		.replaceAll('\n', '\\a ')
+		.replaceAll('\r', '\\a ')
+		.replaceAll('\f', '\\c ');
+}
+
 function renderCommentPreview(comment) {
 	const body = typeof comment.body === 'string' ? comment.body.trim() : '';
 	const previewBody = body ? `<p class="comment-text">${escapeHTML(body)}</p>` : '';
@@ -147,12 +176,11 @@ export function renderPostCard(
 	article.className = 'post card card-pad';
 	article.dataset.postId = String(post.id);
 
-	const imageUrl =
-		typeof post.image_url === 'string' && post.image_url.trim() ? post.image_url : '';
+	const imageUrl = normalizeUploadImageURL(post.image_url);
 	const imageMarkup = imageUrl
 		? `
 			<div class="post-image">
-				<div class="post-image-ambient" aria-hidden="true" style="background-image: url('${escapeHTML(imageUrl)}')"></div>
+				<div class="post-image-ambient" aria-hidden="true" style="background-image: url('${escapeCSSURL(imageUrl)}')"></div>
 				<img
 					src="${escapeHTML(imageUrl)}"
 					alt="${escapeHTML(post.title)}"

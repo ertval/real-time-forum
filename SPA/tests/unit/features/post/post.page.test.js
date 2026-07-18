@@ -766,6 +766,41 @@ describe('initPostFormPage', () => {
 		expect(navigate).toHaveBeenCalledWith('/posts/88');
 	});
 
+	test('does not navigate after a create submit resolves on an unmounted form', async () => {
+		const documentRef = createPostFormDocument('create-post');
+		const navigate = vi.fn();
+		const fetchRef = vi.fn();
+		const windowRef = { location: { pathname: '/create-post', search: '' } };
+		let resolveCreate;
+
+		loadPostCategories.mockResolvedValue([{ id: 3, name: 'General' }]);
+		createPost.mockReturnValue(
+			new Promise((resolve) => {
+				resolveCreate = resolve;
+			}),
+		);
+
+		await initPostFormPage({ windowRef, documentRef, fetchRef, navigate });
+		documentRef.root.form.titleInput.value = 'Fresh post';
+		documentRef.root.form.bodyInput.value = 'Published from SPA';
+		documentRef.root.form.categoryHost.labels[0].children[0].checked = true;
+
+		const submitPromise = documentRef.root.form.submit();
+		await Promise.resolve();
+		documentRef.root.isConnected = false;
+		documentRef.root.form.isConnected = false;
+		resolveCreate({
+			ok: true,
+			status: 201,
+			data: { id: 88 },
+			payload: { data: { id: 88 } },
+		});
+		await submitPromise;
+
+		expect(navigate).not.toHaveBeenCalled();
+		expect(documentRef.root.form.feedback.textContent).not.toBe('Post created.');
+	});
+
 	test('saving a draft sends status=draft and navigates to activity inside the SPA', async () => {
 		const documentRef = createPostFormDocument('create-post');
 		const navigate = vi.fn();

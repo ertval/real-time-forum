@@ -111,6 +111,10 @@ function buildPostFixture({ rootTag = 'article', initialReaction = '' } = {}) {
 	root.register('[data-dislike-count]', dislikeCount);
 	root.register('[data-reaction="like"]', likeButton);
 	root.register('[data-reaction="dislike"]', dislikeButton);
+	reactions.register('[data-like-count]', likeCount);
+	reactions.register('[data-dislike-count]', dislikeCount);
+	reactions.register('[data-reaction="like"]', likeButton);
+	reactions.register('[data-reaction="dislike"]', dislikeButton);
 
 	return { root, likeButton, dislikeButton, likeCount, dislikeCount };
 }
@@ -140,6 +144,10 @@ function buildCommentFixture({ initialReaction = '' } = {}) {
 	root.register('[data-dislike-count]', dislikeCount);
 	root.register('[data-reaction="like"]', likeButton);
 	root.register('[data-reaction="dislike"]', dislikeButton);
+	reactions.register('[data-like-count]', likeCount);
+	reactions.register('[data-dislike-count]', dislikeCount);
+	reactions.register('[data-reaction="like"]', likeButton);
+	reactions.register('[data-reaction="dislike"]', dislikeButton);
 
 	return { root, likeButton, dislikeButton, likeCount, dislikeCount };
 }
@@ -287,6 +295,51 @@ describe('reaction bindings on post-detail and feed scopes', () => {
 			expect.stringContaining('/posts/42/like'),
 			expect.anything(),
 		);
+	});
+
+	test('rapid clicks while a reaction is in flight only send one mutation', async () => {
+		const fx = buildPostFixture({ rootTag: 'section' });
+		let resolveReaction;
+		const reactionDone = new Promise((resolve) => {
+			resolveReaction = resolve;
+		});
+		fetchRef.mockImplementation((url) => {
+			if (url.includes('/users/me')) {
+				return Promise.resolve({ ok: true, json: async () => ({ data: { id: 1 } }) });
+			}
+			return reactionDone;
+		});
+
+		clickHandler({ target: fx.likeButton, stopPropagation() {} });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		clickHandler({ target: fx.likeButton, stopPropagation() {} });
+		await Promise.resolve();
+
+		expect(fetchRef.mock.calls.filter(([url]) => url.includes('/posts/42/like'))).toHaveLength(1);
+
+		resolveReaction(reactionResponse(1, 0));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(fx.likeButton.getAttribute('aria-pressed')).toBe('true');
+		expect(fx.likeCount.textContent).toBe('1');
+	});
+
+	test('opposite lookup is scoped to the current reaction wrapper', async () => {
+		const fx = buildPostFixture({ rootTag: 'section', initialReaction: 'like' });
+		const unrelatedDislike = reactionButton('dislike', true);
+		fx.root.register('[data-reaction="dislike"]', unrelatedDislike);
+		fetchRef.mockImplementation((url) => {
+			if (url.includes('/users/me')) {
+				return Promise.resolve({ ok: true, json: async () => ({ data: { id: 1 } }) });
+			}
+			return Promise.resolve(reactionResponse(0, 1));
+		});
+
+		await click(fx.dislikeButton);
+
+		expect(fx.dislikeButton.getAttribute('aria-pressed')).toBe('true');
+		expect(fx.likeButton.getAttribute('aria-pressed')).toBe('false');
+		expect(unrelatedDislike.getAttribute('aria-pressed')).toBe('true');
 	});
 });
 

@@ -26,6 +26,12 @@ function setPressed(button, pressed) {
 	}
 }
 
+function restorePressed(states) {
+	for (const { button, pressed } of states) {
+		setPressed(button, pressed);
+	}
+}
+
 // Resolves the reaction target from the container element rather than the
 // <button>. The reaction buttons intentionally carry no id attribute (so they
 // never collide with the unique [data-post-id] container selector), so the id
@@ -39,11 +45,11 @@ function resolveReactionTarget(button) {
 
 	if (scope === 'comment') {
 		const container = button.closest('[data-comment-id]');
-		return { container, postId: null, commentId: container?.dataset.commentId ?? null };
+		return { container, wrapper, postId: null, commentId: container?.dataset.commentId ?? null };
 	}
 
 	const container = button.closest('[data-post-id]');
-	return { container, postId: container?.dataset.postId ?? null, commentId: null };
+	return { container, wrapper, postId: container?.dataset.postId ?? null, commentId: null };
 }
 
 function applyReactionCountsToDom(scope, payload) {
@@ -68,8 +74,8 @@ async function handleReactionClick(fetchRef, event) {
 
 	event.stopPropagation();
 
-	const { container: scope, postId, commentId } = resolveReactionTarget(button);
-	if (!scope) {
+	const { container: scope, wrapper, postId, commentId } = resolveReactionTarget(button);
+	if (!scope || !wrapper || wrapper.dataset.reactionPending === 'true') {
 		return;
 	}
 
@@ -79,29 +85,37 @@ async function handleReactionClick(fetchRef, event) {
 		commentId,
 	});
 
-	// The button's aria-pressed reflects the persisted reaction: clicking the
-	// active button clears it, clicking the other switches. Nothing is mutated
-	// until the server confirms, so a failed or anonymous request simply leaves
-	// the existing state untouched — there is nothing to roll back.
 	const wasActive = isPressed(button);
-
-	const currentUser = await getCurrentUser(fetchRef);
-	if (!currentUser) {
-		return;
-	}
-
 	const nextSelection = applyReactionSelection(wasActive ? reaction.type : null, reaction.type);
-	const response = await postReaction(fetchRef, reaction);
-	if (!response?.ok) {
-		return;
-	}
-
 	const oppositeType = getOppositeReactionType(reaction.type);
-	const opposite = scope.querySelector(`[data-reaction="${oppositeType}"]`);
+	const opposite = wrapper.querySelector(`[data-reaction="${oppositeType}"]`);
+	const previousPressed = [
+		{ button, pressed: wasActive },
+		{ button: opposite, pressed: isPressed(opposite) },
+	];
+	wrapper.dataset.reactionPending = 'true';
 	setPressed(button, nextSelection === reaction.type);
 	setPressed(opposite, false);
 
-	applyReactionCountsToDom(scope, await response.json());
+	try {
+		const currentUser = await getCurrentUser(fetchRef);
+		if (!currentUser) {
+			restorePressed(previousPressed);
+			return;
+		}
+
+		const response = await postReaction(fetchRef, reaction);
+		if (!response?.ok) {
+			restorePressed(previousPressed);
+			return;
+		}
+
+		applyReactionCountsToDom(wrapper, await response.json());
+	} catch {
+		restorePressed(previousPressed);
+	} finally {
+		delete wrapper.dataset.reactionPending;
+	}
 }
 
 export function initReactionBindings({
