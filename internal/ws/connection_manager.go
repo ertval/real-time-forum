@@ -30,25 +30,12 @@ type Hub struct {
 	mu sync.RWMutex
 
 	connections map[int64]map[*Client]bool
-
-	onConnect    func(userID int64)
-	onDisconnect func(userID int64)
 }
 
 func NewHub() *Hub {
 	return &Hub{
 		connections: make(map[int64]map[*Client]bool),
 	}
-}
-
-// SetCallbacks registers lifecycle hooks that fire on first connect and last
-// disconnect. The callbacks are invoked while the Hub's write lock is held, so
-// they must not call any Hub method that acquires a read or write lock
-// (e.g. BroadcastPresenceUpdate, SendPresenceSnapshot, SendToUser) — doing so
-// will deadlock. Use these hooks only for lightweight, non-Hub side-effects.
-func (h *Hub) SetCallbacks(onConnect, onDisconnect func(int64)) {
-	h.onConnect = onConnect
-	h.onDisconnect = onDisconnect
 }
 
 // Add registers a new client for the given user. Returns the client and whether
@@ -66,15 +53,12 @@ func (h *Hub) Add(userID int64, conn *websocket.Conn) (*Client, bool) {
 	firstConnection := len(h.connections[userID]) == 0
 	h.connections[userID][c] = true
 
-	if firstConnection && h.onConnect != nil {
-		h.onConnect(userID)
-	}
-
 	return c, firstConnection
 }
 
 // Remove unregisters a client. Deletes the user entry when the last connection
-// closes so that GetOnlineUserIDs never returns stale disconnected users.
+// closes so that IsUserOnline never reports stale disconnected users. Returns the
+// number of remaining connections for the user.
 func (h *Hub) Remove(userID int64, c *Client) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -88,35 +72,15 @@ func (h *Hub) Remove(userID int64, c *Client) int {
 
 	if remaining == 0 {
 		delete(h.connections, userID)
-		if h.onDisconnect != nil {
-			h.onDisconnect(userID)
-		}
 	}
 
 	return remaining
-}
-
-func (h *Hub) GetOnlineUserIDs() []int64 {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-
-	var userIDs []int64
-	for userID := range h.connections {
-		userIDs = append(userIDs, userID)
-	}
-	return userIDs
 }
 
 func (h *Hub) IsUserOnline(userID int64) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return len(h.connections[userID]) > 0
-}
-
-func (h *Hub) GetConnectionCount(userID int64) int {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return len(h.connections[userID])
 }
 
 // BroadcastPresenceUpdate enqueues a presence.update message for every connected

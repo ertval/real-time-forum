@@ -138,6 +138,7 @@ func (u *UsersHandler) Register(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   middleware.IsTLS(r),
 	})
 
 	WriteCreated(w, map[string]any{
@@ -196,6 +197,7 @@ func (u *UsersHandler) Login(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   middleware.IsTLS(r),
 	})
 
 	WriteOK(w, map[string]any{
@@ -238,6 +240,7 @@ func (u *UsersHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   middleware.IsTLS(r),
 	})
 
 	WriteOK(w, map[string]string{

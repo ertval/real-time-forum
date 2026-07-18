@@ -28,7 +28,7 @@ func (u *UsersHandler) GoogleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setOAuthStateCookie(w, state)
+	setOAuthStateCookie(w, r, state)
 
 	params := url.Values{}
 	params.Add("client_id", os.Getenv("GOOGLE_CLIENT_ID"))

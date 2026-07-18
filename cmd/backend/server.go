@@ -67,7 +67,20 @@ func Start() {
 
 	log.Println("Server running on http://localhost" + addr)
 
-	if err := http.ListenAndServe(addr, handler); err != nil {
+	srv := newServer(addr, handler)
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal("SERVER ERROR:", err)
+	}
+}
+
+// newServer builds an *http.Server with bounds on read/write/idle durations
+// to mitigate Slowloris-style connection exhaustion (issue #56).
+func newServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:         addr,
+		Handler:      handler,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  120 * time.Second,
 	}
 }

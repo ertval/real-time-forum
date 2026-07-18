@@ -43,7 +43,7 @@ func Auth(database *sql.DB) func(http.Handler) http.Handler {
 
 			session, err := db.GetSessionByToken(r.Context(), database, token)
 			if err != nil {
-				clearSessionCookie(w)
+				clearSessionCookie(w, r)
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
@@ -63,7 +63,7 @@ func GetUserID(ctx context.Context) (int64, error) {
 	return id, nil
 }
 
-func clearSessionCookie(w http.ResponseWriter) {
+func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session_token",
 		Value:    "",
@@ -71,5 +71,6 @@ func clearSessionCookie(w http.ResponseWriter) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   IsTLS(r),
 	})
 }

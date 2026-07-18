@@ -48,6 +48,8 @@ func validateCreateUser(req CreateUserRequest) error {
 	switch {
 	case req.Age <= 0:
 		return fmt.Errorf("age must be a positive integer")
+	case req.Age > maxUserAge:
+		return fmt.Errorf("age must be at most %d", maxUserAge)
 	case strings.TrimSpace(req.Gender) == "":
 		return fmt.Errorf("gender is required")
 	case strings.TrimSpace(req.FirstName) == "":

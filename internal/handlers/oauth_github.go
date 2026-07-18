@@ -29,7 +29,7 @@ func (u *UsersHandler) GithubStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setOAuthStateCookie(w, state)
+	setOAuthStateCookie(w, r, state)
 
 	params := url.Values{}
 	params.Add("client_id", os.Getenv("GITHUB_CLIENT_ID"))

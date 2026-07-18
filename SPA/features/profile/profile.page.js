@@ -73,7 +73,7 @@ async function renderProfileData(fetchRef, userID, contentEl, avatarEl) {
 				<div class="profile-error">
 					<h3>User not found</h3>
 					<p>The profile you are looking for does not exist or has been removed.</p>
-					<button class="auth-button" onclick="window.history.back()">Go Back</button>
+					<button class="auth-button" data-back="true" type="button">Go Back</button>
 				</div>
 			`;
 			contentEl.classList.remove('skeleton-content');
@@ -110,6 +110,13 @@ export function initProfilePage(options = {}) {
 	}
 
 	root.setAttribute(PROFILE_BOUND_ATTR, 'true');
+
+	documentRef.addEventListener('click', (event) => {
+		const backBtn = event.target.closest('[data-back]');
+		if (backBtn) {
+			windowRef.history.back();
+		}
+	});
 
 	const userID = root.getAttribute('data-user-id');
 	const contentEl = root.querySelector('#profile-content');

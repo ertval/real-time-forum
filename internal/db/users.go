@@ -15,6 +15,9 @@ const (
 	maxUsernameLength = 30
 	minPasswordLength = 8
 	maxPasswordLength = 64
+	// maxUserAge is the upper bound on a registrant's age. Only age <= 0 was
+	// previously rejected, allowing absurd values to enter the dataset.
+	maxUserAge = 120
 )
 
 type User struct {

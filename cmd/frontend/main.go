@@ -4,7 +4,6 @@ package main
 import (
 	"forum/cmd/frontend/config"
 	"log"
-	"net/http"
 )
 
 func main() {
@@ -16,5 +15,6 @@ func main() {
 	mux := NewMux()
 
 	log.Println("Frontend running at http://localhost:3000")
-	log.Fatal(http.ListenAndServe(":3000", mux))
+	srv := newServer(":3000", withSecurityHeaders(mux))
+	log.Fatal(srv.ListenAndServe())
 }

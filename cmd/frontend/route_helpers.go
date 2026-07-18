@@ -5,6 +5,9 @@ import (
 	"strings"
 )
 
+// backendBaseURL is the upstream backend the frontend proxies /api/ and /ws to.
+var backendBaseURL = "http://localhost:8080"
+
 func parseRouteID(path string, allowedRoutes ...string) (int64, bool) {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	if len(parts) != 2 {

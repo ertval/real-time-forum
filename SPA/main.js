@@ -1,9 +1,12 @@
 // SPA/main.js
 
 import { createApp } from './core/app/create-app.js';
+import { installGlobalErrorHandler } from './core/bootstrap/error-handler.js';
 import { matchRoute, normalizePathname } from './core/router/routes.js';
 
 export { createApp, matchRoute, normalizePathname };
+
+installGlobalErrorHandler(typeof window !== 'undefined' ? window : null);
 
 const app = createApp();
 

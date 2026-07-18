@@ -1,9 +1,11 @@
 // cmd/frontend/server.go
+
 package main
 
 import (
 	"net/http"
 	"strings"
+	"time"
 )
 
 type CustomFileServer struct {
@@ -32,7 +34,7 @@ func (c *CustomFileServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// 2. If file not found, check if it's a navigation request for SPA fallback
 	if isNavigationRequest(r) {
-		// Serve the SPA shell. 
+		// Serve the SPA shell.
 		// http.ServeFile will set the correct Content-Type (text/html) and status 200.
 		http.ServeFile(w, r, c.notFound)
 		return
@@ -76,4 +78,27 @@ func isNavigationRequest(r *http.Request) bool {
 	}
 
 	return true
+}
+
+// newServer builds an *http.Server with bounds on read/write/idle durations
+// to mitigate Slowloris-style connection exhaustion (issue #56).
+func newServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:         addr,
+		Handler:      handler,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  120 * time.Second,
+	}
+}
+
+// withSecurityHeaders applies defense-in-depth response headers (shell
+// hardening, issue #57). The full CSP is emitted by the D09 track; here we add
+// the framing and MIME-sniffing guards that belong to the SPA shell.
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
 }

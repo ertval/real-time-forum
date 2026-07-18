@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"forum/internal/db"
+	"forum/internal/middleware"
 )
 
 /*
@@ -23,7 +24,7 @@ func generateState() (string, error) {
 	return base64.URLEncoding.EncodeToString(b), nil
 }
 
-func setOAuthStateCookie(w http.ResponseWriter, state string) {
+func setOAuthStateCookie(w http.ResponseWriter, r *http.Request, state string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "oauth_state",
 		Value:    state,
@@ -31,6 +32,7 @@ func setOAuthStateCookie(w http.ResponseWriter, state string) {
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   300,
+		Secure:   middleware.IsTLS(r),
 	})
 }
 
@@ -73,6 +75,7 @@ func createSessionAndRedirect(
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Expires:  session.ExpiresAt,
+		Secure:   middleware.IsTLS(r),
 	})
 
 	frontend := os.Getenv("FRONTEND_URL")

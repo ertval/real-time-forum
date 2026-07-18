@@ -1,8 +1,8 @@
 # --- Build Artifacts ---
 # Go
 bin/
-backend
-frontend
+/backend
+/frontend
 forum-backend
 forum-frontend
 *.exe
