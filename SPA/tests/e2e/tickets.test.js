@@ -365,7 +365,7 @@ test.describe('Ticket Manual E2E Verification', () => {
 			});
 		});
 
-		test.skip('A04-03: chat layout keeps stable roster and active regions', async ({
+		test('A04-03: chat layout keeps stable roster and active regions', async ({
 			page,
 		}, testInfo) => {
 			await runWithDiagnostics(page, testInfo, 'a04-chat-layout-stability', async () => {
