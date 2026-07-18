@@ -5,7 +5,7 @@ description: Automated loop to retrieve, group, resolve, and verify Gitea issues
 
 # Fix Gitea Issue Automator
 
-You are an automated agent responsible for processing, resolving, and verifying Gitea issues assigned to **Track A (ertval) — Ertval Karameta** in the `real-time-forum` repository. You must strictly follow the development workflows, architectural constraints, and validation standards of the project.
+You are an automated agent responsible for processing, resolving, and verifying Gitea issues assigned to **Track A (ekaramet) — Ertval Karameta** in the `real-time-forum` repository. You must strictly follow the development workflows, architectural constraints, and validation standards of the project.
 
 ## Workflow Goal
 Your objective is to identify assigned issues in Gitea, group them in batches of three small issues, resolve them using Test-Driven Development (TDD), audit the changes, open a PR with proper linkages, and ensure that both local and remote CI gates pass completely before declaring success.
@@ -23,7 +23,7 @@ Your objective is to identify assigned issues in Gitea, group them in batches of
    ```bash
    tea issues list --repo asmyrogl/real-time-forum --fields index,assignees --output simple | grep "^<issue-number> "
    ```
-   and verify the assignee field contains **only** `Erti Karameta` (one assignee). Discard any issue that also has other names — it must be exclusively assigned to this user.
+   and verify the assignee field contains `Erti Karameta`.
 3. Filter the retrieved issues to identify those that have no open PRs already linked to them. IF THERE ARE open PRs referencing these issues skip them and select others.
 4. Group exactly **3 small/related issues** into a single batch. If fewer than 3 issues remain, group the remaining ones together.
 5. For the selected batch of issues:
@@ -67,10 +67,10 @@ The task is not complete until local policy gates pass.
    - If possible, spawn a new tool-use context or subagent to perform clean, isolated checks.
    - Run the local policy gate check:
      ```bash
-     npm run policy
+     make test
      ```
 2. **Handle Failures**:
-   - If the local `npm run policy` gate fails:
+   - If the local `make test` gate fails:
      - Retrieve the failure output.
      - Diagnose the failure.
      - Implement the necessary fixes on your branch.
@@ -84,12 +84,25 @@ Once local checks and the PR audit pass:
    ```bash
    git commit -a -m "feat(A-<NN>): resolve issues #X, #Y, #Z"
    ```
-2. Push the branch to the Gitea remote:
+2. Push the branch to the Gitea remote. In this repository the Gitea
+   instance is configured as the `origin` remote, so push there:
    ```bash
-   git push gitea <branch-name>
+   git push -u origin <branch-name>
    ```
-3. Generate a PR description that strictly follows the template at [.github/pull_request_template.md]. Save it to the [pr message folder](../../docs/pr-message).
-   - Clearly state the component changes, rationale, and list/link all 3 issue numbers using closing keywords (e.g. `Closes #X, Closes #Y, Closes #Z`).
+3. Generate a PR description that strictly follows the template at
+   [.github/pull_request_template.md]. Save it to the [pr message folder](../../docs/pr-message).
+   - Clearly state the component changes and rationale.
+   - **Link every issue being resolved** using Gitea closing keywords so the
+     PR is automatically connected to — and closed by — those issues. Put one
+     closing keyword per issue, e.g.:
+     ```
+     Closes #X
+     Closes #Y
+     Closes #Z
+     ```
+     Gitea auto-links and closes any issue referenced with `Closes` / `Fixes` /
+     `Resolves` in the PR body, so **all three issue numbers MUST appear in
+     the body**.
 4. Create the PR using the Gitea CLI (`tea`):
    ```bash
    tea pulls create \
@@ -98,12 +111,40 @@ Once local checks and the PR audit pass:
      --head <branch-name> \
      --base main \
      --repo asmyrogl/real-time-forum
+   # Capture the new PR index reliably via its head branch:
+   PR_INDEX=$(tea pulls list --repo asmyrogl/real-time-forum \
+     --head <branch-name> --state open \
+     --output simple --fields index | head -1)
+   echo "Created PR #$PR_INDEX"
    ```
+5. **Assign all available devs as reviewers** so the PR gets cross-team
+   review. Every developer login appears as an `assignees` **login array** in
+   the per-issue JSON (the `index,assignees` *list* view collapses it to a
+   display-name string, so fetch each issue individually). Collect and dedupe
+   them, then **drop the PR author** — Gitea rejects a PR's own poster as
+   reviewer ("poster of pr can't be reviewer") — and request review:
+   ```bash
+   DEVS=$(for n in $(tea issues list --repo asmyrogl/real-time-forum \
+       --state open --output simple --fields index 2>/dev/null); do
+     tea issues "$n" --repo asmyrogl/real-time-forum \
+       --output json 2>/dev/null | jq -r '.assignees[]?'
+   done | sort -u | paste -sd, -)
+
+   ME=$(tea whoami 2>/dev/null | grep -oE '# [a-zA-Z0-9_-]+' | cut -d' ' -f2)
+   DEVS=$(echo "$DEVS" | tr ',' '\n' | grep -vx "$ME" | paste -sd, -)
+ 
+   tea pulls edit "$PR_INDEX" --add-reviewers "$DEVS" \
+     --repo asmyrogl/real-time-forum
+   ```
+6. **Verify the linkage** before finishing: re-read the created PR
+   (`tea pulls $PR_INDEX --repo asmyrogl/real-time-forum`) and confirm each
+   `#X` / `#Y` / `#Z` appears in the body and that the linked-issues
+   section lists them. Gitea will auto-close them when the PR merges.
 
 ---
 
 ## Definition of Done
 You may only conclude your execution when:
 1. All 3 grouped issues are marked as resolved in code and verified by passing tests.
-2. A PR is created and linked to the issues.
-3. The local `npm run policy` command executes with an exit code of `0`.
+2. A PR is created, **linked to (and set to close) all the issues** via closing keywords in its body, and **all available devs are assigned as reviewers**.
+3. The local `make test` command executes with an exit code of `0`.
