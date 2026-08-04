@@ -31,7 +31,7 @@ var qaSeedFS embed.FS
 // loads the embedded schema,
 // seeds default categories,
 // and returns a ready-to-use *sql.DB.
-func InitDB(dbPath string) (*sql.DB, error) {
+func InitDB(ctx context.Context, dbPath string) (*sql.DB, error) {
 
 	dsn := fmt.Sprintf(
 		"%s?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL",
@@ -44,7 +44,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 	}
 
 	// Ensure the database is reachable
-	if err := db.Ping(); err != nil {
+	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, WrapError("ping database", err)
 	}
@@ -59,7 +59,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 		return nil, WrapError("read schema file", err)
 	}
 
-	if _, err := db.Exec(string(schema)); err != nil {
+	if _, err := db.ExecContext(ctx, string(schema)); err != nil {
 		db.Close()
 		return nil, WrapError("apply schema", MapSQLError(err))
 	}
@@ -74,7 +74,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 	  upgrade. No-op on fresh databases.
 	------------------------------------------------------------*/
 
-	if err := Migrate(context.Background(), db); err != nil {
+	if err := Migrate(ctx, db); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 	-----------------*/
 
 	if categoriesSeed != "" {
-		if _, err := db.Exec(categoriesSeed); err != nil {
+		if _, err := db.ExecContext(ctx, categoriesSeed); err != nil {
 			db.Close()
 			return nil, WrapError("seed categories", MapSQLError(err))
 		}
@@ -95,7 +95,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 
 // ApplyQASeeds resets QA-owned tables and loads deterministic sample data.
 // Categories are intentionally excluded because they are bootstrap data.
-func ApplyQASeeds(db *sql.DB) error {
+func ApplyQASeeds(ctx context.Context, db *sql.DB) error {
 	seedFiles, err := fs.Glob(qaSeedFS, "seeds/*.sql")
 	if err != nil {
 		return WrapError("glob qa seed files", err)
@@ -103,7 +103,7 @@ func ApplyQASeeds(db *sql.DB) error {
 
 	sort.Strings(seedFiles)
 
-	tx, err := db.Begin()
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return WrapError("begin qa seed transaction", err)
 	}
@@ -120,7 +120,7 @@ func ApplyQASeeds(db *sql.DB) error {
 			continue
 		}
 
-		if _, err := tx.Exec(sqlText); err != nil {
+		if _, err := tx.ExecContext(ctx, sqlText); err != nil {
 			return WrapError("apply "+seedFile, MapSQLError(err))
 		}
 	}

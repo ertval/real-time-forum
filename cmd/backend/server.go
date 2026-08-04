@@ -33,7 +33,7 @@ func Start() {
 	/* ----------------------------
 	   Initialize database
 	-----------------------------*/
-	database, err := db.InitDB(dbPath)
+	database, err := db.InitDB(context.Background(), dbPath)
 	if err != nil {
 		log.Fatal("DATABASE INIT ERROR:", err)
 	}

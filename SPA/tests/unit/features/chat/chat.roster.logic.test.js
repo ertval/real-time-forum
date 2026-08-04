@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
 	applySnapshot,
 	moveToTopForMessage,
+	previewForMessage,
 	setPresence,
 } from '../../../../features/chat/chat.roster.logic.js';
 
@@ -102,5 +103,32 @@ describe('moveToTopForMessage', () => {
 
 	test('non-array entries returns []', () => {
 		expect(moveToTopForMessage(null, 1, 'x')).toEqual([]);
+	});
+});
+
+describe('previewForMessage (#52)', () => {
+	test('uses the trimmed body when present', () => {
+		expect(previewForMessage({ body: '  hello  ' })).toBe('hello');
+	});
+
+	test('falls back to [image] for an image-only message', () => {
+		expect(previewForMessage({ body: '', image_url: '/static/uploads/dm/pic.jpg' })).toBe(
+			'[image]',
+		);
+		expect(previewForMessage({ body: '   ', image_url: '/static/uploads/dm/pic.jpg' })).toBe(
+			'[image]',
+		);
+	});
+
+	test('body wins over an image when both are present', () => {
+		expect(previewForMessage({ body: 'caption', image_url: '/static/uploads/dm/pic.jpg' })).toBe(
+			'caption',
+		);
+	});
+
+	test('empty body and no image yields an empty string', () => {
+		expect(previewForMessage({ body: '' })).toBe('');
+		expect(previewForMessage({})).toBe('');
+		expect(previewForMessage(null)).toBe('');
 	});
 });

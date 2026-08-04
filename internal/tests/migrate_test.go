@@ -450,7 +450,7 @@ func TestInitDB_AppliesSchemaAndMigratesLegacyFile(t *testing.T) {
 	bootstrap.Close()
 
 	// Boot via the production path.
-	conn, err := db.InitDB(dbPath)
+	conn, err := db.InitDB(context.Background(), dbPath)
 	if err != nil {
 		t.Fatalf("InitDB on legacy file: %v", err)
 	}
@@ -483,7 +483,7 @@ func TestInitDB_AppliesSchemaAndMigratesLegacyFile(t *testing.T) {
 	// Booting again against the same file is idempotent — Migrate must
 	// observe the columns it added and do nothing this time around.
 	conn.Close()
-	conn2, err := db.InitDB(dbPath)
+	conn2, err := db.InitDB(context.Background(), dbPath)
 	if err != nil {
 		t.Fatalf("InitDB second call (idempotency): %v", err)
 	}

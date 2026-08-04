@@ -107,7 +107,7 @@ func GetChatRoster(ctx context.Context, database *sql.DB, viewerID int64) ([]Ros
 		WITH pair_msgs AS (
 			SELECT
 				CASE WHEN sender_id = ?1 THEN recipient_id ELSE sender_id END AS other_id,
-				id, sender_id, body, created_at,
+				id, sender_id, body, image_path, created_at,
 				ROW_NUMBER() OVER (
 					PARTITION BY CASE WHEN sender_id = ?1 THEN recipient_id ELSE sender_id END
 					ORDER BY id DESC
@@ -116,15 +116,21 @@ func GetChatRoster(ctx context.Context, database *sql.DB, viewerID int64) ([]Ros
 			WHERE sender_id = ?1 OR recipient_id = ?1
 		),
 		latest AS (
-			SELECT other_id, id AS msg_id, sender_id, body, created_at
+			SELECT other_id, id AS msg_id, sender_id, body, image_path, created_at
 			FROM pair_msgs WHERE rn = 1
 		)
 		SELECT
 			u.id,
 			u.username,
-			COALESCE(l.created_at, '')          AS last_message_at,
-			COALESCE(SUBSTR(l.body, 1, ?2), '') AS last_message_preview,
-			COALESCE(l.sender_id, 0)            AS last_sender_id
+			COALESCE(l.created_at, '') AS last_message_at,
+			-- Prefer the text body; for an image-only DM (empty body, image set)
+			-- fall back to a "[image]" glyph so the roster preview is never blank.
+			COALESCE(
+				NULLIF(SUBSTR(COALESCE(l.body, ''), 1, ?2), ''),
+				CASE WHEN l.image_path IS NOT NULL THEN '[image]' END,
+				''
+			) AS last_message_preview,
+			COALESCE(l.sender_id, 0) AS last_sender_id
 		FROM users u
 		LEFT JOIN latest l ON l.other_id = u.id
 		WHERE u.id <> ?1

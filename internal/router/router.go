@@ -200,44 +200,6 @@ func NewRouter(database *sql.DB, hub *ws.Hub) http.Handler {
 		),
 	)
 
-	/*---------------
-	  OAUTH - GOOGLE
-	---------------*/
-	mux.Handle(
-		apiPrefix+"/auth/google",
-		middleware.AllowMethods(
-			http.HandlerFunc(users.GoogleStart),
-			http.MethodGet,
-		),
-	)
-
-	mux.Handle(
-		apiPrefix+"/auth/google/callback",
-		middleware.AllowMethods(
-			http.HandlerFunc(users.GoogleCallback),
-			http.MethodGet,
-		),
-	)
-
-	/*---------------
-	  OAUTH - GITHUB
-	---------------*/
-	mux.Handle(
-		apiPrefix+"/auth/github",
-		middleware.AllowMethods(
-			http.HandlerFunc(users.GithubStart),
-			http.MethodGet,
-		),
-	)
-
-	mux.Handle(
-		apiPrefix+"/auth/github/callback",
-		middleware.AllowMethods(
-			http.HandlerFunc(users.GithubCallback),
-			http.MethodGet,
-		),
-	)
-
 	/*---------------------------
 	  COMMENTS ITEM + REACTIONS
 	---------------------------*/
