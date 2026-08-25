@@ -44,15 +44,15 @@ Your objective is to identify assigned issues in Gitea, group them in batches of
 
 ### Step 3: Test-Driven Development (TDD) Implementation
 You must strictly follow the bug-fix workflow from [AGENTS.md](../../AGENTS.md):
-1. **Write Failing Tests First**: For each issue in the batch, write one or more unit, integration, or E2E tests (using Vitest or Playwright) that reproduce the issue or check the new requirement. Run the test suite and confirm that these new tests fail.
-2. **Implement Minimal Fix**: Edit the source files to resolve the issue with the minimal amount of code possible. Adhere to:
+1. **Write Failing Tests First (Reproduce)**: For each issue in the batch, write one or more unit, integration, or E2E tests (using Vitest or Playwright) that reproduce the issue or check the new requirement. Run the test suite and confirm that these new tests fail.
+2. **Implement Minimal Fix**: Edit the source files to resolve the issue with the minimal amount of code possible, ensuring the reproduction test now passes. Adhere to:
    - **AGENTS.md architecture rules** — layered backend (`db/` no HTTP, `handlers/` no SQL), session-cookie auth, vanilla JS SPA with clean vertical slices.
    - **Forbidden** — no frontend frameworks (React/Vue/Angular), no additional Go deps beyond the allowed list, no guest access, no canvas/WebGL.
    - **Safe DOM sinks** — use `textContent`, explicit attribute APIs, `createElement`/`appendChild`. NO `innerHTML`, `outerHTML`, or `document.write`.
-3. **Verify Tests Pass**: Run the tests and confirm they now pass:
-   ```bash
-   npm run test
-   ```
+   - **Common Pitfalls** — avoid all common pitfalls listed in the guidelines below.
+3. **Verify and Clean**:
+   - Run the full test suite (`make test` and `bun test` / `vitest`) to ensure no regressions. `make test` must pass after every change.
+   - Fix any linting or formatting issues using Biome (`bun x biome`).
 4. **Iterate**: Repeat this cycle for each of the 3 issues until all of them are resolved and all tests pass.
 
 ### Step 4: Local PR Audit
@@ -140,6 +140,33 @@ Once local checks and the PR audit pass:
    (`tea pulls $PR_INDEX --repo asmyrogl/real-time-forum`) and confirm each
    `#X` / `#Y` / `#Z` appears in the body and that the linked-issues
    section lists them. Gitea will auto-close them when the PR merges.
+
+---
+
+## Working on Tickets
+1. **Check `docs/ticket-tracker.md`** for the current implementation wave and which tickets are unblocked.
+2. **Read the full ticket definition** in the relevant track file (`docs/track-{a,b,c,d}.md`).
+3. **Check dependencies** — don't start a ticket until all its `Depends on` tickets are `[x]`.
+4. **Satisfy the verification gate** — each ticket's gate defines "done".
+5. **Update the tracker** — mark `[-]` when in progress, `[x]` when the gate is satisfied.
+6. Run tests — `make test` must pass after every change.
+
+## Bug Workflow
+If you encounter or identify a bug during development:
+1. **Reproduce**: Create a minimal test case (in Go or Vitest) that isolates and reproduces the bug.
+2. **Fix**: Implement the fix while ensuring the reproduction test now passes.
+3. **Verify**: Run the full test suite (`make test` and `bun test` / `vitest`) to ensure no regressions.
+4. **Clean**: Fix any linting or formatting issues using Biome (`bun x biome`).
+
+## Common Pitfalls
+- **Don't serve multiple HTML templates** — the app is a SPA. One HTML shell, all navigation in JS.
+- **Don't allow guest access** — all forum content requires authenticated session.
+- **Don't render comments in the feed** — comments load only on post detail.
+- **Don't send DMs to offline users** — the backend must reject `dm.send` to offline recipients.
+- **Don't use polling for chat** — use WebSocket for presence and DMs. Polling is only for legacy notifications.
+- **Don't add npm/node dependencies** — the frontend is vanilla JS served by the Go frontend server.
+- **Don't use external CSS frameworks** — vanilla CSS only.
+- **Throttle/debounce scroll events** — the history pagination scroll must not spam the API.
 
 ---
 

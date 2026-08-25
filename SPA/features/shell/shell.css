@@ -235,7 +235,7 @@
    be visible at all times"). The JS still toggles `hidden` for the
    narrow/mobile single-slot experience; this media query overrides that
    hide on desktop so neither panel ever disappears. (Issue #51.) */
-@media (min-width: 1024px) {
+@media (min-width: 861px) {
 	.chat-panel[hidden] {
 		display: flex;
 	}
