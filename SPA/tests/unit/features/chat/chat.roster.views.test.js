@@ -108,7 +108,39 @@ describe('renderRosterList', () => {
 		expect(html).toContain('href="/profile/7"');
 		expect(html).toContain('data-link');
 		expect(html).toContain('profile-link');
-		expect(html).toContain('>maria</a>');
+		expect(html).toContain(`aria-label="View maria's profile"`);
+	});
+
+	// Regression guard for the roster-click collision: when the profile anchor
+	// lives INSIDE the `[data-roster-user-id]` row, one click is matched by both
+	// the roster row handler and the global `a[data-link]` router handler, so
+	// selecting a user routed away to their profile instead of opening the DM.
+	test('the profile link is a sibling of the clickable row, never nested inside it', () => {
+		const html = renderRosterItem({
+			user_id: 7,
+			username: 'maria',
+			is_online: true,
+			last_message_preview: 'hey',
+		});
+
+		const rowStart = html.indexOf('data-roster-user-id="7"');
+		const rowEnd = html.indexOf('</div>', rowStart);
+		const anchorStart = html.indexOf('<a ');
+
+		expect(rowStart).toBeGreaterThan(-1);
+		expect(rowEnd).toBeGreaterThan(rowStart);
+		expect(anchorStart).toBeGreaterThan(rowEnd);
+	});
+
+	test('the username itself is not a link, so clicking it opens the conversation', () => {
+		const html = renderRosterItem({
+			user_id: 7,
+			username: 'maria',
+			is_online: true,
+			last_message_preview: null,
+		});
+
+		expect(html).toContain('<span class="chat-roster__name">maria</span>');
 	});
 
 	test('username is HTML-escaped', () => {
