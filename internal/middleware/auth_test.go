@@ -138,10 +138,10 @@ func TestAuth_Chokepoint(t *testing.T) {
 	auth := Auth(conn)
 
 	cases := []struct {
-		name      string
-		cookie    string
-		wantCode  int
-		wantUser  bool
+		name     string
+		cookie   string
+		wantCode int
+		wantUser bool
 	}{
 		{
 			name:     "valid cookie authenticates and injects userID",
