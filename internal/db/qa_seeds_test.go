@@ -11,13 +11,13 @@ func TestApplyQASeeds(t *testing.T) {
 
 	dbPath := filepath.Join(t.TempDir(), "qa-seed.db")
 
-	conn, err := InitDB(dbPath)
+	conn, err := InitDB(context.Background(), dbPath)
 	if err != nil {
 		t.Fatalf("InitDB() error = %v", err)
 	}
 	defer conn.Close()
 
-	if err := ApplyQASeeds(conn); err != nil {
+	if err := ApplyQASeeds(context.Background(), conn); err != nil {
 		t.Fatalf("ApplyQASeeds() error = %v", err)
 	}
 

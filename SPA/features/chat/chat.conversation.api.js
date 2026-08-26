@@ -1,12 +1,16 @@
 import { API_BASE } from '../../core/api/constants.js';
 
-const EMPTY_CONVERSATION = { messages: [], hasMore: false };
+// `ok` distinguishes a successful fetch (even one that legitimately returns no
+// messages) from a transient failure (bad args, non-ok response, network
+// throw). Callers paging history MUST NOT treat a transient failure as
+// end-of-history, or scroll-up loading dead-ends permanently.
+const FAILED_CONVERSATION = { ok: false, messages: [], hasMore: false };
 
 // C03 history endpoint: GET /api/v1/chats/:id/messages -> chronological batch of 10.
 // Pass { beforeId } to page backwards: returns the 10 messages older than that id.
 export async function fetchConversation(fetchRef, userId, { beforeId } = {}) {
 	if (typeof fetchRef !== 'function' || !Number.isFinite(userId) || userId <= 0) {
-		return { ...EMPTY_CONVERSATION };
+		return { ...FAILED_CONVERSATION };
 	}
 
 	let path = `${API_BASE}/chats/${userId}/messages`;
@@ -21,17 +25,18 @@ export async function fetchConversation(fetchRef, userId, { beforeId } = {}) {
 		});
 
 		if (!response?.ok) {
-			return { ...EMPTY_CONVERSATION };
+			return { ...FAILED_CONVERSATION };
 		}
 
 		const payload = await response.json();
 		const data = payload?.data ?? {};
 		return {
+			ok: true,
 			messages: Array.isArray(data.messages) ? data.messages : [],
 			hasMore: Boolean(data.has_more),
 		};
 	} catch {
-		return { ...EMPTY_CONVERSATION };
+		return { ...FAILED_CONVERSATION };
 	}
 }
 

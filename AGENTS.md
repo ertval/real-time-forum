@@ -96,8 +96,8 @@ Only these Go packages are permitted:
   - All responses follow existing error schema.
 
 - **Middleware** (`internal/middleware/`):
-  - Request flow: Logger → Recoverer → CORS → OptionalAuth → Auth → Handler.
-  - Auth middleware injects `userID` into context.
+  - Global request flow (outermost first): Recoverer → Logger → CORS → Handler.
+  - `Auth` is applied per-route (wraps the handlers that require a session); it injects `userID` into context. Authentication is cookie-only (`session_token`).
 
 - **Router** (`internal/router/`):
   - Uses `http.ServeMux`. Explicit route definitions. API versioned under `/api/v1`.

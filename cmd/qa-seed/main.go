@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"os"
@@ -29,13 +30,15 @@ func main() {
 		log.Fatalf("create database directory: %v", err)
 	}
 
-	database, err := db.InitDB(dbPath)
+	ctx := context.Background()
+
+	database, err := db.InitDB(ctx, dbPath)
 	if err != nil {
 		log.Fatalf("initialize database: %v", err)
 	}
 	defer database.Close()
 
-	if err := db.ApplyQASeeds(database); err != nil {
+	if err := db.ApplyQASeeds(ctx, database); err != nil {
 		log.Fatalf("apply QA seeds: %v", err)
 	}
 
