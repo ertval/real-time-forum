@@ -8,9 +8,39 @@ import (
 	"net/url"
 )
 
+// cspHeaderPolicy is the frontend's Content-Security-Policy (issue #57).
+//
+// Notes on the source lists, since they are easy to loosen by accident:
+//   - img-src: `'self'` already covers /static/uploads/* — the DM and post
+//     attachments are same-origin. `data:`/`blob:` are for the image-picker
+//     preview. No third-party image host is allowed, so nothing in the SPA may
+//     hotlink an avatar or icon CDN.
+//   - connect-src: `'self'` covers the same-origin /ws upgrade on its own under
+//     CSP3; `ws:`/`wss:` scheme sources are deliberately NOT listed, because
+//     they would permit a WebSocket to any host on the internet.
+//   - style-src keeps 'unsafe-inline' for the Google Fonts stylesheet and the
+//     handful of inline style attributes in rendered markup; script-src does
+//     not, so the SPA must stay free of inline <script> and on* handlers.
+const (
+	cspHeaderPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';"
+)
+
+var backendBaseURL = "http://localhost:8080"
+
+// SecurityHeaders injects standard browser security headers into all frontend responses.
+func SecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", cspHeaderPolicy)
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // NewMux builds the frontend server mux, including static SPA delivery and the
 // backend proxy routes used for REST and authenticated WebSocket traffic.
-func NewMux() *http.ServeMux {
+func NewMux() http.Handler {
 	mux := http.NewServeMux()
 
 	/* ----------------------------
@@ -62,7 +92,7 @@ func NewMux() *http.ServeMux {
 	/*-----------------------------
 	  SPA Catch-all
 	-----------------------------*/
-	// This handler serves files from /SPA/ if they exist, 
+	// This handler serves files from /SPA/ if they exist,
 	// otherwise it serves /SPA/index.html.
 	// This enables SPA client-side routing.
 	spaFileServer := NewCustomFileServer(http.Dir("./SPA"), "./SPA/index.html")
@@ -72,7 +102,7 @@ func NewMux() *http.ServeMux {
 		spaFileServer.ServeHTTP(w, r)
 	}))
 
-	return mux
+	return SecurityHeaders(mux)
 }
 
 // setNoStoreHeaders prevents browsers from caching the SPA shell so auth-gated
