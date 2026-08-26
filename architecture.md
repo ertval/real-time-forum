@@ -18,7 +18,7 @@ SPA/                 → Single Page Application (Modern Vanilla JS ES2026+)
   index.html         → SPA Shell Entrypoint
   main.js            → Thin bootstrap + public exports for tests
   assets/            → Global CSS entry + design tokens/base styles
-  core/              → App orchestration, router, shared utils
+  core/              → App orchestration, router, global state store, shared utils
   components/        → Shared Reusable UI Components
   features/          → Vertical Domain Slices (Auth, Feed, Post, Activity, Shell, Chat)
   tests/             → Unit and Integration Tests
@@ -57,7 +57,7 @@ Located under:
 SPA/
 ├── assets/          → CSS entry point and global assets
 ├── components/      → Reusable UI Fragments
-├── core/            → App lifecycle, router, and utility modules
+├── core/            → App lifecycle, router, global state store, and utility modules
 ├── features/        → Vertical slices with route/shell renderers
 └── main.js          → Entrypoint and compatibility exports
 
@@ -68,6 +68,7 @@ Characteristics:
 - Feature slices are implemented for auth, feed, post, activity, shell, and profile routes
 - Each feature slice follows the `{feature}.api.js` / `{feature}.views.js` / `{feature}.page.js` separation (API client, view markup, page/controller lifecycle)
 - Chat and messaging areas are implemented (roster, presence, and private messaging over WebSockets)
+- Global state lives in `core/state/`: a `Proxy`-based store (`store.js`) with one application instance (`app-state.js`) and `session` / `presence` slices. Feature slices subscribe to it rather than holding their own copies of the auth flag, the signed-in user id, or who is online
 - Client-side Routing
 - Vitest for testing suite (Unit, Integration, E2E)
 

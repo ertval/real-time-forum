@@ -35,7 +35,7 @@ SPA/                 → Single Page Application (Vanilla JS ES2026+)
   index.html         → SPA Entrypoint
   main.js            → Bootstrap Application Logic
   assets/            → Global CSS & Static Images
-  core/              → State, Router, and API Logic
+  core/              → State (Proxy store + session/presence slices), Router, and API Logic
   components/        → Shared UI Elements
   features/          → Domain Slices (each with its {feature}.views.js)
   tests/              → Vitest-powered shared test suite

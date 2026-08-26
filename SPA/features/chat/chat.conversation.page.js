@@ -1,8 +1,17 @@
 import { WS_EVENTS } from '../../core/realtime/chat-socket.js';
 import { MAX_IMAGE_BYTES } from '../../core/shared/utils.js';
-import { throttle } from '../../core/utils/throttle.js';
-import { fetchConversation, fetchCurrentUserId, uploadDMImage } from './chat.conversation.api.js';
 import {
+	ensurePresenceBridge,
+	isUserOnline,
+	setUserPresence,
+	subscribePresence,
+} from '../../core/state/presence.js';
+import { ensureCurrentUserId } from '../../core/state/session.js';
+import { throttle } from '../../core/utils/throttle.js';
+import { fetchConversation, uploadDMImage } from './chat.conversation.api.js';
+import {
+	presenceClassName,
+	renderComposer,
 	renderConversation,
 	renderMessage,
 	renderMessageItems,
@@ -23,6 +32,8 @@ const ATTACH_SELECTOR = '[data-conversation-attach]';
 const IMAGE_PREVIEW_SELECTOR = '[data-conversation-image-preview]';
 const IMAGE_THUMB_SELECTOR = '[data-conversation-image-thumb]';
 const IMAGE_CLEAR_SELECTOR = '[data-conversation-image-clear]';
+const PRESENCE_SELECTOR = '[data-conversation-presence]';
+const COMPOSER_REGION_SELECTOR = '[data-conversation-composer-region]';
 const SPLIT_LAYOUT_QUERY = '(min-width: 861px)';
 
 // Outbound composer submissions are published as this DOM event; the app shell
@@ -118,20 +129,15 @@ export function initChatConversation(options = {}) {
 		showRosterPanel();
 	}
 
-	// Resolve the signed-in user once so own/incoming messages can be styled apart.
+	// The signed-in user id (needed to style own vs incoming messages) now comes
+	// from the shared session slice, so the roster and the conversation resolve
+	// GET /users/me once between them rather than once each (issue #76).
 	let currentUserId = null;
-	let currentUserPromise = null;
-	function ensureCurrentUserId() {
-		if (currentUserId !== null) {
-			return Promise.resolve(currentUserId);
-		}
-		if (!currentUserPromise) {
-			currentUserPromise = fetchCurrentUserId(fetchRef).then((id) => {
-				currentUserId = id;
-				return id;
-			});
-		}
-		return currentUserPromise;
+	function resolveCurrentUserId() {
+		return ensureCurrentUserId(fetchRef).then((id) => {
+			currentUserId = id;
+			return id;
+		});
 	}
 
 	// One state object per active conversation. Replacing it on each selection
@@ -211,14 +217,19 @@ export function initChatConversation(options = {}) {
 			return;
 		}
 
+		// Seed the presence store from the roster row BEFORE awaiting history: a
+		// live frame that lands while the fetch is in flight must win over this
+		// click-time snapshot rather than being clobbered by it.
+		setUserPresence(detail.userId, detail.isOnline);
+
 		const [resolvedId, conversation] = await Promise.all([
-			ensureCurrentUserId(),
+			resolveCurrentUserId(),
 			fetchConversation(fetchRef, detail.userId),
 		]);
 
 		state.recipientId = detail.userId;
 		state.username = detail.username;
-		state.isOnline = Boolean(detail.isOnline);
+		state.isOnline = isUserOnline(detail.userId);
 
 		renderInto(activeRoot, {
 			username: detail.username,
@@ -384,6 +395,54 @@ export function initChatConversation(options = {}) {
 		clearError();
 	}
 
+	// --- Live presence for the OPEN thread (issue #50) ------------------------
+	//
+	// The composer used to be frozen at whatever presence the roster row carried
+	// when the conversation was opened, so a partner coming online left the input
+	// disabled (and one going offline left it invitingly enabled) until the user
+	// reselected them. The conversation now follows the presence store.
+	function applyConversationPresence() {
+		if (!state.recipientId) {
+			return;
+		}
+
+		const isOnline = isUserOnline(state.recipientId);
+		if (isOnline === state.isOnline) {
+			return;
+		}
+		state.isOnline = isOnline;
+
+		const badge = activeRoot.querySelector?.(PRESENCE_SELECTOR);
+		if (badge) {
+			badge.textContent = isOnline ? 'online' : 'offline';
+			badge.setAttribute?.('class', presenceClassName(isOnline));
+		}
+
+		const region = activeRoot.querySelector?.(COMPOSER_REGION_SELECTOR);
+		if (!region) {
+			return;
+		}
+
+		// Whatever is already typed survives the swap. A pending attachment cannot
+		// (the file input is discarded with the markup) and must not be carried
+		// into an offline thread anyway, so its object URL is released first.
+		const draft = String(activeRoot.querySelector?.(INPUT_SELECTOR)?.value ?? '');
+		revokeAttachmentPreview();
+		region.innerHTML = renderComposer(isOnline);
+
+		const input = activeRoot.querySelector?.(INPUT_SELECTOR);
+		if (input && draft) {
+			input.value = draft;
+		}
+	}
+
+	// Presence frames reach the store through the shared bridge; both chat slices
+	// call this so presence works whichever of them mounts first.
+	ensurePresenceBridge(documentRef);
+	subscribePresence(() => {
+		applyConversationPresence();
+	});
+
 	documentRef.addEventListener('chat:user-selected', (event) => {
 		void onUserSelected(event);
 	});
@@ -396,7 +455,7 @@ export function initChatConversation(options = {}) {
 		if (!message || !state.recipientId) {
 			return;
 		}
-		void ensureCurrentUserId().then((me) => {
+		void resolveCurrentUserId().then((me) => {
 			const senderId = Number(message.sender_id ?? 0);
 			const recipientId = Number(message.recipient_id ?? 0);
 			const otherUserId = senderId === me ? recipientId : senderId;

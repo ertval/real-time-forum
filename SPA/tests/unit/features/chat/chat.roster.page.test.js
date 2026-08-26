@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { resetAppState } from '../../../../core/state/app-state.js';
 import { initChatRoster } from '../../../../features/chat/chat.roster.page.js';
+
+// The session/presence slices are one module-level store shared by every slice
+// (issue #76), so each case starts from a clean slot set rather than inheriting
+// the previous one's identity and presence.
+beforeEach(() => {
+	resetAppState();
+});
 
 const originalCustomEvent = globalThis.CustomEvent;
 
@@ -147,7 +155,7 @@ describe('initChatRoster', () => {
 		expect(refs.fetchRef).not.toHaveBeenCalled();
 	});
 
-	test('first call sets data-roster-bound, fetches once, paints; second call is a no-op', async () => {
+	test('first call sets data-roster-bound, fetches the roster once, paints; second call is a no-op', async () => {
 		const root = createRosterRoot();
 		const documentRef = createDocumentRef(root);
 		const fetchRef = vi.fn(async () => ({
@@ -168,14 +176,19 @@ describe('initChatRoster', () => {
 		initChatRoster({ windowRef: {}, documentRef, fetchRef });
 		await flushMicrotasks();
 
+		// The roster also resolves the signed-in user id (shared session slice), so
+		// count roster requests specifically rather than every call.
+		const rosterCalls = () =>
+			fetchRef.mock.calls.filter(([url]) => String(url).endsWith('/chats')).length;
+
 		expect(root.getAttribute('data-roster-bound')).toBe('true');
-		expect(fetchRef).toHaveBeenCalledTimes(1);
+		expect(rosterCalls()).toBe(1);
 		expect(root._listMount.innerHTML).toContain('data-roster-user-id="1"');
 
 		const second = initChatRoster({ windowRef: {}, documentRef, fetchRef });
 		await flushMicrotasks();
 		expect(second).toBeNull();
-		expect(fetchRef).toHaveBeenCalledTimes(1);
+		expect(rosterCalls()).toBe(1);
 	});
 
 	test('paints the empty-state paragraph when the roster is empty', async () => {

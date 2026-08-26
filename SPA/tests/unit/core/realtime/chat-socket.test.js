@@ -279,3 +279,23 @@ describe('createChatSocket outbound + lifecycle', () => {
 		expect(socket.isOpen()).toBe(false);
 	});
 });
+
+// Issue #50 (cleanup) — the socket used to expose a `[Symbol.dispose]` that
+// nothing could ever trigger: explicit resource management needs a `using`
+// declaration, and the SPA has none. `close()` is the whole teardown API.
+describe('chat socket public surface (#50)', () => {
+	test('exposes exactly open/close/send/isOpen', () => {
+		const { FakeSocket } = createFakeSocket();
+		const socket = createChatSocket({ socketCtor: FakeSocket, documentRef: createDocumentRef() });
+
+		expect(Object.keys(socket).sort()).toEqual(['close', 'isOpen', 'open', 'send']);
+	});
+
+	test('does not carry an unreachable Symbol.dispose hook', () => {
+		const { FakeSocket } = createFakeSocket();
+		const socket = createChatSocket({ socketCtor: FakeSocket, documentRef: createDocumentRef() });
+
+		expect(socket[Symbol.dispose]).toBeUndefined();
+		expect(Object.getOwnPropertySymbols(socket)).toEqual([]);
+	});
+});

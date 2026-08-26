@@ -70,27 +70,3 @@ export async function uploadDMImage(fetchRef, userId, file) {
 		return '';
 	}
 }
-
-// Needed to tell own messages apart from the other party's in the rendered history.
-export async function fetchCurrentUserId(fetchRef) {
-	if (typeof fetchRef !== 'function') {
-		return null;
-	}
-
-	try {
-		const response = await fetchRef(`${API_BASE}/users/me`, {
-			credentials: 'include',
-			headers: { Accept: 'application/json' },
-		});
-
-		if (!response?.ok) {
-			return null;
-		}
-
-		const payload = await response.json();
-		const id = payload?.data?.id;
-		return Number.isFinite(id) ? Number(id) : null;
-	} catch {
-		return null;
-	}
-}

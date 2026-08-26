@@ -8,33 +8,23 @@ function entryId(entry) {
 	return Number(entry?.user_id ?? 0);
 }
 
-// presence.snapshot lists every currently-online user. Anyone absent from the
-// set is offline. Returns a copy with is_online reconciled against the snapshot.
-export function applySnapshot(entries, users) {
+// Projects the store's presence slice (`core/state/presence.js`) onto the
+// roster rows. Presence itself is NOT owned here any more (issue #76): this is
+// only the render-time mapping from "set of online ids" to per-row is_online.
+export function withPresence(entries, onlineIds) {
 	if (!Array.isArray(entries)) {
 		return [];
 	}
 
-	const onlineIds = new Set(
-		(Array.isArray(users) ? users : [])
-			.filter((user) => Boolean(user?.is_online))
-			.map((user) => Number(user?.user_id ?? 0)),
-	);
-
-	return entries.map((entry) => ({ ...entry, is_online: onlineIds.has(entryId(entry)) }));
+	const online = onlineIds instanceof Set ? onlineIds : new Set();
+	return entries.map((entry) => ({ ...entry, is_online: online.has(entryId(entry)) }));
 }
 
-// presence.update flips a single user's online state. Unknown users (not in the
-// roster) are left untouched — the roster is sourced from the C05 API.
-export function setPresence(entries, userId, isOnline) {
-	if (!Array.isArray(entries)) {
-		return [];
-	}
-
+// Whether a user id already has a row. Drives the refetch that admits users who
+// registered after this roster was loaded (issue #50).
+export function hasEntry(entries, userId) {
 	const target = Number(userId ?? 0);
-	return entries.map((entry) =>
-		entryId(entry) === target ? { ...entry, is_online: Boolean(isOnline) } : entry,
-	);
+	return Array.isArray(entries) && entries.some((entry) => entryId(entry) === target);
 }
 
 // Roster preview text for a live DM frame: the trimmed body, or a "[image]"

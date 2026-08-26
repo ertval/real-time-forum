@@ -1,12 +1,20 @@
 // SPA/tests/unit/core/app/create-app.test.js
 
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../../core/app/create-app.js';
 import { matchRoute, normalizePathname } from '../../../../core/router/routes.js';
+import { resetAppState } from '../../../../core/state/app-state.js';
 import * as authHandlers from '../../../../features/auth/auth.handlers.js';
 import * as notificationPage from '../../../../features/notification/notification.page.js';
 import * as postPage from '../../../../features/post/post.page.js';
 import { createMockBrowser } from '../../helpers/browser-mock.js';
+
+// The session/presence slices are one module-level store shared by every slice
+// (issue #76), so each case starts from a clean slot set rather than inheriting
+// the previous one's identity and presence.
+beforeEach(() => {
+	resetAppState();
+});
 
 afterEach(() => {
 	vi.restoreAllMocks();

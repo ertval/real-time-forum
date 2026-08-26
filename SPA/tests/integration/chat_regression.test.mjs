@@ -19,6 +19,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { WS_EVENTS } from '../../core/realtime/chat-socket.js';
+import { resetAppState } from '../../core/state/app-state.js';
 import {
 	initChatConversation,
 	SEND_MESSAGE_EVENT,
@@ -47,6 +48,9 @@ function fireListeners(map, type, event) {
 }
 
 beforeEach(() => {
+	// The session/presence slices are one module-level store shared by every
+	// slice (issue #76), so each case starts from a clean slot set.
+	resetAppState();
 	if (typeof globalThis.CustomEvent !== 'function') {
 		globalThis.CustomEvent = class CustomEvent {
 			constructor(type, init = {}) {

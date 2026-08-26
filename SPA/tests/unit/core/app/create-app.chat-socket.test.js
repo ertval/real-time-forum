@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../../core/app/create-app.js';
+import { resetAppState } from '../../../../core/state/app-state.js';
 import { SEND_MESSAGE_EVENT } from '../../../../features/chat/chat.conversation.page.js';
 import { createMockBrowser } from '../../helpers/browser-mock.js';
+
+// The session/presence slices are one module-level store shared by every slice
+// (issue #76), so each case starts from a clean slot set rather than inheriting
+// the previous one's identity and presence.
+beforeEach(() => {
+	resetAppState();
+});
 
 const originalCustomEvent = globalThis.CustomEvent;
 

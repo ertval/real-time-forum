@@ -441,7 +441,7 @@ On `dm.send`:
   - `SPA/core/`: Application-wide infrastructure:
     - `api/`: API clients and service definitions.
     - `router/`: Client-side routing logic.
-    - `state/`: Global state is held in local module-scoped stores (the `SPA/core/state/` directory is reserved for this; no `Proxy` layer is implemented).
+    - `state/`: Proxy-based reactive global state. `state/store.js` exposes `createStore()` — a `Proxy` whose `set` trap notifies subscribers, with `get` / `set` / `subscribe` / `reset` and `Object.is` change gating so a no-op write wakes nobody. `state/app-state.js` holds the single application instance and `resetAppState()`; the `session` slice owns `isAuthenticated` and the signed-in user id, and the `presence` slice owns the set of online user ids and the bridge that feeds it from the WebSocket presence frames.
     - `utils/`: Shared helper functions.
   - `SPA/assets/`: Static assets such as global CSS, images, and sounds.
   - `SPA/index.html`: The single entry point for the application.
