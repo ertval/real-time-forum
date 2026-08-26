@@ -6,14 +6,6 @@ function toPositiveInt(value) {
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-export function getDefaultFeedState() {
-	return {
-		page: 1,
-		perPage: DEFAULT_PER_PAGE,
-		categoryId: '',
-	};
-}
-
 export function getFeedQueryState(windowRef) {
 	const params = new URLSearchParams(windowRef.location.search);
 	const page = toPositiveInt(params.get('page')) ?? 1;

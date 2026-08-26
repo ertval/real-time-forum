@@ -81,6 +81,12 @@ function createDocumentRef(activeRoot, rosterRoot = null) {
 	};
 }
 
+function createWindowRef({ splitLayout = false } = {}) {
+	return {
+		matchMedia: vi.fn(() => ({ matches: splitLayout })),
+	};
+}
+
 function makeFetch({ meId = 1, messages = [], hasMore = false } = {}) {
 	return vi.fn(async (url) => {
 		if (String(url).endsWith('/users/me')) {
@@ -179,6 +185,38 @@ describe('initChatConversation', () => {
 
 		// Roster shown again, conversation hidden.
 		expect(activeRoot.getAttribute('hidden')).toBe('');
+		expect(rosterRoot.getAttribute('hidden')).toBeNull();
+	});
+
+	test('desktop split layout keeps both roster and conversation panels visible', async () => {
+		const activeRoot = createActiveRoot();
+		const rosterRoot = createRosterRoot();
+		activeRoot.setAttribute('hidden', '');
+		const documentRef = createDocumentRef(activeRoot, rosterRoot);
+		const fetchRef = makeFetch({ meId: 1, messages: [] });
+
+		initChatConversation({
+			windowRef: createWindowRef({ splitLayout: true }),
+			documentRef,
+			fetchRef,
+		});
+
+		expect(activeRoot.getAttribute('hidden')).toBeNull();
+		expect(rosterRoot.getAttribute('hidden')).toBeNull();
+
+		documentRef.dispatch('chat:user-selected', {
+			detail: { userId: 2, username: 'bob', isOnline: true },
+		});
+		await flushMicrotasks();
+
+		expect(activeRoot.getAttribute('hidden')).toBeNull();
+		expect(rosterRoot.getAttribute('hidden')).toBeNull();
+
+		activeRoot.dispatch('click', {
+			target: { closest: (sel) => (sel === '[data-conversation-back]' ? {} : null) },
+		});
+
+		expect(activeRoot.getAttribute('hidden')).toBeNull();
 		expect(rosterRoot.getAttribute('hidden')).toBeNull();
 	});
 

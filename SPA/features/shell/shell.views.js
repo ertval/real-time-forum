@@ -38,7 +38,9 @@ export function renderAuthenticatedShell(content) {
 							<p class="chat-panel__empty">No active chats</p>
 						</div>
 					</section>
-					<section class="chat-panel chat-panel--conversation" data-chat-active hidden></section>
+					<section class="chat-panel chat-panel--conversation" data-chat-active hidden>
+						<p class="chat-panel__active-empty">Select a chat to open the conversation.</p>
+					</section>
 				</aside>
 			</div>
 		</div>
