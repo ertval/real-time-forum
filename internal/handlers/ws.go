@@ -5,8 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log"
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -19,9 +23,37 @@ import (
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
+	CheckOrigin:     checkWSOrigin,
+}
+
+// checkWSOrigin is the Upgrader's Origin gate. CSWSH is already mitigated by
+// SameSite=Lax on the session cookie plus the in-handler GetSessionByToken
+// check; this is defense-in-depth so a cross-site page cannot even complete the
+// handshake. An absent Origin (native/non-browser clients) is allowed, since
+// there is no browser to forge it. A same-origin request (SPA served from the
+// API host) is allowed. Otherwise the Origin must match FRONTEND_URL.
+func checkWSOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
 		return true
-	},
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	return strings.EqualFold(origin, allowedWSOrigin())
+}
+
+// allowedWSOrigin mirrors the router's frontendOrigin resolution so the WS
+// allowlist and the CORS allowlist share one source of truth.
+func allowedWSOrigin() string {
+	if o := os.Getenv("FRONTEND_URL"); o != "" {
+		return o
+	}
+	return "http://localhost:3000"
 }
 
 // dmDBTimeout caps every DB call made on behalf of an inbound dm.send so a
@@ -90,7 +122,13 @@ func (h *WsHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WsHandler) readPump(userID int64, c *ws.Client) {
+	// Each pump runs in its own goroutine, so the HTTP Recoverer middleware
+	// cannot catch a panic here — an unrecovered panic would crash the whole
+	// process. Recover per pump so a panic drops only this one connection.
 	defer func() {
+		if rec := recover(); rec != nil {
+			log.Printf("ws readPump: recovered panic for user %d: %v\n%s", userID, rec, debug.Stack())
+		}
 		remaining := h.hub.Remove(userID, c)
 		if remaining == 0 {
 			h.hub.BroadcastPresenceUpdate(userID, false)
@@ -138,7 +176,12 @@ func (h *WsHandler) readPump(userID int64, c *ws.Client) {
 // channel and sends periodic pings to keep the connection alive.
 func (h *WsHandler) writePump(c *ws.Client) {
 	ticker := time.NewTicker(30 * time.Second)
+	// See readPump: recover per pump so a panic in this goroutine drops only
+	// this connection instead of crashing the process.
 	defer func() {
+		if rec := recover(); rec != nil {
+			log.Printf("ws writePump: recovered panic: %v\n%s", rec, debug.Stack())
+		}
 		ticker.Stop()
 		c.Conn.Close()
 	}()

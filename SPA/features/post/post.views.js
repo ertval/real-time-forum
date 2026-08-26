@@ -1,7 +1,5 @@
 // SPA/features/post/post.views.js
 
-export { renderPostDetailView } from './post-detail.views.js';
-
 function renderPostFormFields({
 	heading,
 	eyebrow,

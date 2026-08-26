@@ -37,6 +37,18 @@ export function setPresence(entries, userId, isOnline) {
 	);
 }
 
+// Roster preview text for a live DM frame: the trimmed body, or a "[image]"
+// glyph for an image-only message (empty body + image attachment). Mirrors the
+// C05 roster SQL so a live update and a refetch render the same preview.
+export function previewForMessage(message) {
+	const body = String(message?.body ?? '').trim();
+	if (body.length > 0) {
+		return body;
+	}
+	const imageUrl = message?.image_url;
+	return typeof imageUrl === 'string' && imageUrl.length > 0 ? '[image]' : '';
+}
+
 // Message activity (sent or received) moves the conversation partner to the top
 // of the roster and refreshes their last-message preview — mirroring the
 // backend C05 ordering (most-recent-message first) without a refetch.

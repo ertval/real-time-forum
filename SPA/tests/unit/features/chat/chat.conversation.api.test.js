@@ -8,14 +8,26 @@ import {
 describe('fetchConversation', () => {
 	test('returns empty conversation when fetchRef is not a function', async () => {
 		const result = await fetchConversation(null, 1);
-		expect(result).toEqual({ messages: [], hasMore: false });
+		expect(result).toEqual({ ok: false, messages: [], hasMore: false });
 	});
 
 	test('returns empty conversation for an invalid user id', async () => {
 		const fetchRef = vi.fn();
-		expect(await fetchConversation(fetchRef, 0)).toEqual({ messages: [], hasMore: false });
-		expect(await fetchConversation(fetchRef, -3)).toEqual({ messages: [], hasMore: false });
-		expect(await fetchConversation(fetchRef, Number.NaN)).toEqual({ messages: [], hasMore: false });
+		expect(await fetchConversation(fetchRef, 0)).toEqual({
+			ok: false,
+			messages: [],
+			hasMore: false,
+		});
+		expect(await fetchConversation(fetchRef, -3)).toEqual({
+			ok: false,
+			messages: [],
+			hasMore: false,
+		});
+		expect(await fetchConversation(fetchRef, Number.NaN)).toEqual({
+			ok: false,
+			messages: [],
+			hasMore: false,
+		});
 		expect(fetchRef).not.toHaveBeenCalled();
 	});
 
@@ -74,14 +86,22 @@ describe('fetchConversation', () => {
 
 	test('returns empty conversation on non-ok responses', async () => {
 		const fetchRef = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
-		expect(await fetchConversation(fetchRef, 5)).toEqual({ messages: [], hasMore: false });
+		expect(await fetchConversation(fetchRef, 5)).toEqual({
+			ok: false,
+			messages: [],
+			hasMore: false,
+		});
 	});
 
 	test('returns empty conversation when fetch throws', async () => {
 		const fetchRef = vi.fn(async () => {
 			throw new Error('network');
 		});
-		expect(await fetchConversation(fetchRef, 5)).toEqual({ messages: [], hasMore: false });
+		expect(await fetchConversation(fetchRef, 5)).toEqual({
+			ok: false,
+			messages: [],
+			hasMore: false,
+		});
 	});
 
 	test('defaults messages to an array when payload is malformed', async () => {

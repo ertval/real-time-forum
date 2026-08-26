@@ -77,8 +77,8 @@ export function initChatConversation(options = {}) {
 	// be matched to the active thread.
 	const state = { recipientId: 0, username: '', isOnline: false };
 
-	// Small screens use one chat slot, while desktop keeps roster and
-	// conversation as persistent panels in the sticky chat column.
+	// Small screens use a single chat slot, while desktop keeps roster and
+	// conversation as two persistent panels in the sticky chat column.
 	const rosterRoot = documentRef.querySelector(ROSTER_ROOT_SELECTOR);
 
 	function usesSplitLayout() {
@@ -152,7 +152,17 @@ export function initChatConversation(options = {}) {
 		const older = await fetchConversation(fetchRef, state.userId, { beforeId: state.oldestId });
 
 		// Bail if the user switched conversations while the request was pending.
+		// Reset the captured state's loading flag so nothing observing the
+		// abandoned conversation is left wedged as "loading".
 		if (conversationState !== state) {
+			state.isLoading = false;
+			return;
+		}
+
+		// A transient failure (server/network) must NOT be read as
+		// end-of-history: leave hasMore untouched so a later scroll retries.
+		if (!older.ok) {
+			state.isLoading = false;
 			return;
 		}
 
@@ -166,6 +176,7 @@ export function initChatConversation(options = {}) {
 			scrollEl.scrollTop = previousTop + (newHeight - previousHeight);
 			state.hasMore = older.hasMore;
 		} else {
+			// Genuine end-of-history (fetch succeeded, no older messages).
 			state.hasMore = false;
 		}
 

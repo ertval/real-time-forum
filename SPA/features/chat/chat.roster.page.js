@@ -1,7 +1,12 @@
 import { WS_EVENTS } from '../../core/realtime/chat-socket.js';
 import { fetchCurrentUserId } from './chat.conversation.api.js';
 import { fetchRoster } from './chat.roster.api.js';
-import { applySnapshot, moveToTopForMessage, setPresence } from './chat.roster.logic.js';
+import {
+	applySnapshot,
+	moveToTopForMessage,
+	previewForMessage,
+	setPresence,
+} from './chat.roster.logic.js';
 import { renderRosterList } from './chat.roster.views.js';
 
 const ROSTER_BOUND_ATTR = 'data-roster-bound';
@@ -157,7 +162,7 @@ export function initChatRoster(options = {}) {
 				const senderId = Number(message.sender_id ?? 0);
 				const recipientId = Number(message.recipient_id ?? 0);
 				const otherUserId = senderId === me ? recipientId : senderId;
-				state.entries = moveToTopForMessage(state.entries, otherUserId, String(message.body ?? ''));
+				state.entries = moveToTopForMessage(state.entries, otherUserId, previewForMessage(message));
 				renderRoster();
 			});
 		});

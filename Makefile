@@ -81,7 +81,7 @@ free-ports:
 # 🧪 Code Quality
 # -----------------------------------------------------
 
-test: test-backend test-frontend test-e2e
+test: test-backend test-race test-frontend test-e2e
 
 verify-infra:
 	@./scripts/verify-infrastructure.sh
@@ -89,9 +89,43 @@ verify-infra:
 lint:
 	@./node_modules/.bin/bun run lint
 
+# Read-only Go format gate (issue #66). CI used to run `make format` and then
+# `git diff --exit-code`, which mutates the checkout before judging it; this
+# reports the offenders and fails without touching a single file. Run
+# `make format-backend` to fix what it lists.
+GOFMT_DIRS = ./cmd ./internal ./web
+
+fmt-check:
+	@offenders="$$(gofmt -l $(GOFMT_DIRS))"; \
+	if [ -n "$$offenders" ]; then \
+		echo "❌ gofmt: the following files need formatting (run 'make format-backend'):"; \
+		echo "$$offenders" | sed 's/^/   /'; \
+		exit 1; \
+	fi
+	@echo "✅ gofmt clean"
+
 test-backend:
 	@mkdir -p $(TEST_CACHE_DIR) $(TEST_TMP_DIR)
 	@GOCACHE=$(TEST_CACHE_DIR) GOTMPDIR=$(TEST_TMP_DIR) go test ./...
+
+# Packages carrying concurrent state. `internal/ws` is the reason this target
+# exists: the Hub presence map is mutated from every reader goroutine, and
+# TestConcurrentAddRemove cannot fail without -race.
+RACE_PKGS = ./cmd/... ./internal/ws/... ./internal/middleware/... ./internal/handlers/... ./internal/db/...
+
+# The race gate. Deliberately excludes ./internal/tests: the httptest
+# integration suite runs 37s clean but ~358s under -race (~9x), which is too
+# slow for the default gate. Use `make test-race-all` for the full sweep.
+test-race:
+	@mkdir -p $(TEST_CACHE_DIR) $(TEST_TMP_DIR)
+	@GOCACHE=$(TEST_CACHE_DIR) GOTMPDIR=$(TEST_TMP_DIR) go test -race $(RACE_PKGS)
+
+# The full sweep, including ./internal/tests. Needs an explicit timeout: the
+# integration package alone sits at ~6min under -race, close enough to Go's
+# 10m per-package default to trip it on a loaded machine.
+test-race-all:
+	@mkdir -p $(TEST_CACHE_DIR) $(TEST_TMP_DIR)
+	@GOCACHE=$(TEST_CACHE_DIR) GOTMPDIR=$(TEST_TMP_DIR) go test -race -timeout 20m ./...
 
 test-frontend:
 	@bun run policy

@@ -238,6 +238,62 @@ describe('incremental history loading', () => {
 		expect(olderCalls).toHaveLength(0);
 	});
 
+	// #52: before the fix, fetchConversation returned { messages: [], hasMore:
+	// false } for a transient failure too, so the first failed older-history
+	// fetch set hasMore=false and froze all future scroll-up loads. Now a
+	// transient failure leaves hasMore intact so a later scroll retries.
+	test('a transient older-history failure does not permanently block scroll-up', async () => {
+		const scrollEl = createScrollEl({ scrollTop: 0 });
+		const listEl = createListEl(scrollEl);
+		const activeRoot = createActiveRoot(scrollEl, listEl);
+		const documentRef = createDocumentRef(activeRoot);
+
+		const initial = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 11)), hasMore: true };
+		const older = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 1)), hasMore: false };
+
+		let olderCalls = 0;
+		const fetchRef = vi.fn(async (url) => {
+			const u = String(url);
+			if (u.endsWith('/users/me')) {
+				return { ok: true, status: 200, json: async () => ({ data: { id: 1 } }) };
+			}
+			if (u.includes('before_id=')) {
+				olderCalls += 1;
+				if (olderCalls === 1) {
+					// First attempt fails transiently (server error).
+					return { ok: false, status: 500, json: async () => ({}) };
+				}
+				return {
+					ok: true,
+					status: 200,
+					json: async () => ({ data: { messages: older.messages, has_more: older.hasMore } }),
+				};
+			}
+			return {
+				ok: true,
+				status: 200,
+				json: async () => ({ data: { messages: initial.messages, has_more: initial.hasMore } }),
+			};
+		});
+
+		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		await selectUser(documentRef);
+
+		// First scroll: older fetch fails; nothing prepended, but paging stays enabled.
+		scrollEl.dispatch('scroll');
+		await flushMicrotasks();
+		expect(listEl.chunks).toHaveLength(0);
+
+		// Let the throttle cooldown lapse, then scroll again: the retry succeeds.
+		vi.advanceTimersByTime(500);
+		await flushMicrotasks();
+		scrollEl.dispatch('scroll');
+		await flushMicrotasks();
+
+		expect(olderCalls).toBe(2);
+		expect(listEl.chunks).toHaveLength(1);
+	});
+
 	test('stops paging once a batch reports has_more=false', async () => {
 		const scrollEl = createScrollEl({ scrollTop: 0 });
 		const listEl = createListEl(scrollEl);

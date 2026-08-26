@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 
 	"forum/internal/db"
 )
@@ -21,19 +20,11 @@ func Auth(database *sql.DB) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
+			// Authentication is cookie-only by design (SDS §6.3); there is no
+			// Authorization: Bearer fallback.
 			token := ""
-
-			// Cookie first
 			if cookie, err := r.Cookie("session_token"); err == nil {
 				token = cookie.Value
-			}
-
-			// Authorization header fallback
-			if token == "" {
-				auth := r.Header.Get("Authorization")
-				if strings.HasPrefix(auth, "Bearer ") {
-					token = strings.TrimPrefix(auth, "Bearer ")
-				}
 			}
 
 			if token == "" {

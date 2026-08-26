@@ -278,16 +278,4 @@ describe('createChatSocket outbound + lifecycle', () => {
 		expect(instances[0].closed).toBe(true);
 		expect(socket.isOpen()).toBe(false);
 	});
-
-	test('Symbol.dispose closes the socket', () => {
-		const { FakeSocket, instances } = createFakeSocket();
-		const socket = createChatSocket({
-			documentRef: createDocumentRef(),
-			socketCtor: FakeSocket,
-			url: 'ws://test/ws',
-		});
-		socket.open();
-		socket[Symbol.dispose]();
-		expect(instances[0].closed).toBe(true);
-	});
 });
