@@ -385,6 +385,23 @@ select.auth-input {
 	box-shadow: 0 8px 18px -8px rgba(15, 23, 42, 0.4);
 }
 
+/* Initials stand in for a portrait so the testimonial needs no third-party
+   image host — the frontend CSP ships a strict `img-src` that would block one
+   (issue #57). */
+.author-avatar--initials {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(255, 255, 255, 0.16);
+	color: var(--text-on-dark);
+	font-family: var(--font-display);
+	font-size: 0.95rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	user-select: none;
+}
+
 .author-info h4 {
 	font-family: var(--font-display);
 	font-size: 0.95rem;

@@ -33,6 +33,11 @@ jobs:
           make lint
           bun run policy
 
+      # Read-only: reports unformatted files and fails, without rewriting the
+      # checkout first the way the old `make format` + `git diff` gate did.
+      - name: Go Format Check
+        run: make fmt-check
+
       - name: Go Vet
         run: make vet
         

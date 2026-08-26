@@ -89,6 +89,21 @@ verify-infra:
 lint:
 	@./node_modules/.bin/bun run lint
 
+# Read-only Go format gate (issue #66). CI used to run `make format` and then
+# `git diff --exit-code`, which mutates the checkout before judging it; this
+# reports the offenders and fails without touching a single file. Run
+# `make format-backend` to fix what it lists.
+GOFMT_DIRS = ./cmd ./internal ./web
+
+fmt-check:
+	@offenders="$$(gofmt -l $(GOFMT_DIRS))"; \
+	if [ -n "$$offenders" ]; then \
+		echo "❌ gofmt: the following files need formatting (run 'make format-backend'):"; \
+		echo "$$offenders" | sed 's/^/   /'; \
+		exit 1; \
+	fi
+	@echo "✅ gofmt clean"
+
 test-backend:
 	@mkdir -p $(TEST_CACHE_DIR) $(TEST_TMP_DIR)
 	@GOCACHE=$(TEST_CACHE_DIR) GOTMPDIR=$(TEST_TMP_DIR) go test ./...

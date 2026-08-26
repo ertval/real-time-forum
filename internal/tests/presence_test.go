@@ -256,7 +256,7 @@ func TestPresence_SecondTabDoesNotBroadcast(t *testing.T) {
 	_ = readWSMessage(t, connObs) // consume observer's snapshot
 	// BroadcastPresenceUpdate(observer, true) is sent to all connected clients,
 	// including the observer themselves. Consume that self-directed update.
-	_ = readWSMessage(t, connObs) // presence.update: observer came online (self)
+	_ = readWSMessage(t, connObs)   // presence.update: observer came online (self)
 	_ = readWSMessage(t, connAlice) // presence.update: observer came online (received by alice)
 
 	// Alice opens a second tab — observer must NOT receive another presence.update.

@@ -179,7 +179,7 @@ func TestSecurityHeaders(t *testing.T) {
 
 	mux := NewMux()
 
-	expectedCSP := "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: /static/uploads/; connect-src 'self' ws: wss:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';"
+	expectedCSP := "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';"
 	expectedXFO := "DENY"
 	expectedXCTO := "nosniff"
 	expectedRP := "strict-origin-when-cross-origin"
@@ -214,4 +214,3 @@ func TestSecurityHeaders(t *testing.T) {
 		})
 	}
 }
-

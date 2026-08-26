@@ -49,7 +49,7 @@ export function renderLoginView() {
 					<div class="testimonial">
 						<p class="testimonial-text">"The real-time updates make it feel like a living conversation. It's transformed how we collaborate."</p>
 						<div class="testimonial-author">
-							<img class="author-avatar" src="https://i.pravatar.cc/100?u=michael" alt="Michael Carter">
+							<div class="author-avatar author-avatar--initials" aria-hidden="true">MC</div>
 							<div class="author-info">
 								<h4>Michael Carter</h4>
 								<p>Lead Developer at DevCore</p>
@@ -159,7 +159,7 @@ export function renderRegisterView() {
 					<div class="testimonial">
 						<p class="testimonial-text">"Creating an account was the best thing I did for my professional network. The discussions are top-tier."</p>
 						<div class="testimonial-author">
-							<img class="author-avatar" src="https://i.pravatar.cc/100?u=sarah" alt="Sarah J.">
+							<div class="author-avatar author-avatar--initials" aria-hidden="true">SJ</div>
 							<div class="author-info">
 								<h4>Sarah Jenkins</h4>
 								<p>Community Member</p>
