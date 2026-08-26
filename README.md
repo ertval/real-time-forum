@@ -24,7 +24,7 @@ The project is currently in **Active Development (Wave 3)**.
 
 - **Foundations (Wave 1)**: ✅ Complete
 - **Auth & Core Forum (Wave 2)**: ✅ Complete
-- **Real-Time Chat (Wave 3)**: 🏗️ In Progress (Proxy ready, Backend started)
+- **Real-Time Chat (Wave 3)**: ✅ Complete
 - **Bonus Features**: ✅ User Profiles (A07) implemented ahead of schedule.
 
 Check the [Ticket Tracker](docs/ticket-tracker.md) for detailed progress.

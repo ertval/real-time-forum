@@ -353,7 +353,6 @@ func (p *PostsHandler) HandleDraftByID(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-
 func replacedOrRemovedImageURL(previous, next *string) (string, bool) {
 	if previous == nil {
 		return "", false

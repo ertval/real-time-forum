@@ -32,7 +32,7 @@ func (c *CustomFileServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// 2. If file not found, check if it's a navigation request for SPA fallback
 	if isNavigationRequest(r) {
-		// Serve the SPA shell. 
+		// Serve the SPA shell.
 		// http.ServeFile will set the correct Content-Type (text/html) and status 200.
 		http.ServeFile(w, r, c.notFound)
 		return

@@ -1,14 +1,12 @@
 # B-59/B-60/B-63: Cleanup Legacy Tree, Drafts Boundary, and Dead SPA Exports
 <!-- Filename: docs/pr-message/B-59-60-63-cleanup-pr.md -->
 
-This PR resolves the audit cleanup issues `#59`, `#60`, and `#63` by removing
-the orphaned pre-SPA web tree, moving draft image lookup SQL back into the
-repository layer, and deleting unused SPA exports/test-only lifecycle surface.
-The live SPA shell, `/static/uploads/` mount, favicon, and error templates are
-preserved.
+This PR resolves the audit cleanup issues `#59` and `#63` by moving draft
+image lookup SQL back into the repository layer and deleting unused SPA
+exports/test-only lifecycle surface. The live SPA shell, `/static/uploads/`
+mount, favicon, and error templates are preserved.
 
 Closes #59
-Closes #60
 Closes #63
 
 ## Summary of Changes
@@ -21,7 +19,11 @@ Closes #63
   `web/templates/create-post.html` and `web/static/js/posts.js`, since those
   files belonged to the retired legacy MPA tree.
 
-### 2. Legacy Web Tree Removal (`#60`)
+### 2. Legacy Web Tree Removal (`#60` — already landed on `main`)
+Issue `#60` was closed by PR `#77` before this branch merged, so `main` already
+carries these deletions and the merge resolves them as no-ops. Kept here as a
+record of what this branch originally contained; this PR no longer claims the
+issue.
 - **Dead MPA assets deleted**: Removed legacy `web/templates/*`,
   `web/static/js/*`, `web/static/css/*`, `web/static/partials/*`,
   `web/static/sounds/*`, and unused legacy images.
@@ -52,7 +54,7 @@ Closes #63
 
 ## Verification Gate Satisfaction
 
-This PR fully satisfies the verification gates for issues **#59**, **#60**, and
+This PR fully satisfies the verification gates for issues **#59** and
 **#63**:
 > - raw SQL for draft image lookup no longer lives in the handler layer
 > - stale fixture tests that depended on deleted legacy files are removed
@@ -70,6 +72,7 @@ This PR fully satisfies the verification gates for issues **#59**, **#60**, and
 - [x] `make build` — PASS: backend and frontend servers compile
 - [x] `make test-e2e` — PASS: 20 Playwright tests passing, including active
   `A04-03`
+- [x] `make fmt-check` — PASS (`gofmt` clean across `./cmd ./internal ./web`)
 - [x] `git diff --check main...HEAD` — PASS after whitespace cleanup
 
 ### QA Checklist

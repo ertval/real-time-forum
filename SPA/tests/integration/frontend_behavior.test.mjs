@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
+import { setupImagePicker } from '../../core/shared/image-picker.js';
 import { renderPostCard } from '../../features/post/post-card.views.js';
 
 class MockClassList {
@@ -229,6 +230,109 @@ class MockDocument {
 		return null;
 	}
 }
+
+function installTestEnvironment() {
+	const doc = new MockDocument();
+	const win = {
+		location: { href: 'https://example.test/' },
+		addEventListener() {},
+		removeEventListener() {},
+		setTimeout,
+		clearTimeout,
+	};
+
+	globalThis.window = win;
+	globalThis.document = doc;
+	globalThis.Element = MockElement;
+	globalThis.HTMLElement = MockElement;
+	globalThis.HTMLImageElement = MockImageElement;
+
+	const NativeURL = globalThis.URL;
+	NativeURL.createObjectURL = () => 'blob:mock-preview';
+	NativeURL.revokeObjectURL = () => {};
+	globalThis.URL = NativeURL;
+
+	globalThis.__mockCanvasAlpha = 255;
+}
+
+async function flushMicrotasks() {
+	await Promise.resolve();
+	await Promise.resolve();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+beforeAll(() => {
+	installTestEnvironment();
+});
+
+test('Image preview behavior', async () => {
+	expect(typeof setupImagePicker).toBe('function');
+
+	const input = new MockInputElement();
+	const triggerButton = new MockElement('button');
+	const clearButton = new MockElement('button');
+	clearButton.hidden = true;
+	const nameLabel = new MockElement('span');
+	const previewContainer = new MockElement('div');
+	previewContainer.hidden = true;
+	const previewImage = new MockImageElement();
+
+	let tooLargeCalls = 0;
+
+	setupImagePicker({
+		input,
+		triggerButton,
+		clearButton,
+		nameLabel,
+		previewContainer,
+		previewImage,
+		maxBytes: 10,
+		onTooLarge: () => {
+			tooLargeCalls += 1;
+		},
+	});
+
+	input.files = [{ name: 'ok.jpg', size: 9, type: 'image/jpeg' }];
+	input.dispatchEvent({ type: 'change' });
+
+	expect(previewContainer.hidden).toBe(false);
+	expect(clearButton.hidden).toBe(false);
+	expect(nameLabel.textContent).toBe('Selected: ok.jpg');
+	expect(previewImage.src.startsWith('blob:mock-preview')).toBeTruthy();
+
+	input.value = 'had-file';
+	input.files = [{ name: 'too-big.jpg', size: 11, type: 'image/jpeg' }];
+	input.dispatchEvent({ type: 'change' });
+
+	expect(tooLargeCalls).toBe(1);
+	expect(input.value).toBe('');
+	expect(input.files.length).toBe(0);
+});
+
+test('Preview checkerboard for transparent PNG', async () => {
+	const input = new MockInputElement();
+	const previewContainer = new MockElement('div');
+	previewContainer.hidden = true;
+	const previewImage = new MockImageElement();
+
+	setupImagePicker({
+		input,
+		previewContainer,
+		previewImage,
+		maxBytes: 1024,
+	});
+
+	globalThis.__mockCanvasAlpha = 80;
+
+	input.files = [{ name: 'transparent.png', size: 200, type: 'image/png' }];
+	input.dispatchEvent({ type: 'change' });
+
+	await flushMicrotasks();
+
+	expect(previewContainer.hidden).toBe(false);
+	expect(previewContainer.classList.contains('image-preview--checkerboard')).toBeTruthy();
+	expect(previewImage.dataset.transparent).toBe('true');
+});
 
 test('Post card renders body and reactions without comment preview markup', () => {
 	const documentRef = new MockDocument();

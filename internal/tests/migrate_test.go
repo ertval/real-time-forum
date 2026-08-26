@@ -6,10 +6,10 @@
 // these tests construct a "legacy" database that matches the schema *before*
 // C10 added profile fields to users, run Migrate, and assert:
 //
-//   1) Missing columns are added.
-//   2) Pre-existing rows survive — no data loss.
-//   3) The migration is idempotent.
-//   4) Fresh databases (already at head schema) are a no-op.
+//  1. Missing columns are added.
+//  2. Pre-existing rows survive — no data loss.
+//  3. The migration is idempotent.
+//  4. Fresh databases (already at head schema) are a no-op.
 package tests
 
 import (
