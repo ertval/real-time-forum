@@ -167,10 +167,3 @@ export async function updateActivityComment(
 		return { ok: false, status: 0 };
 	}
 }
-
-export const ACTIVITY_DEFAULTS = {
-	page: DEFAULT_PAGE,
-	perPage: DEFAULT_PER_PAGE,
-	allowedPerPage: Array.from(ALLOWED_PER_PAGE),
-	allowedStatus: Array.from(ALLOWED_STATUS),
-};

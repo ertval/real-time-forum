@@ -32,7 +32,6 @@ func TestAPIDraftCreate_ManualImageOnlyMultipartAndRestore(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
 	}
-
 	draftCreate := decodeEnvelopeDataMap(t, rec)
 	draftID := int64(draftCreate["id"].(float64))
 

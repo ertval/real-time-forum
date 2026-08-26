@@ -2,7 +2,6 @@
 package handlers
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"log"
@@ -246,7 +245,7 @@ func (p *PostsHandler) HandleDraftByID(w http.ResponseWriter, r *http.Request) {
 			req.ImageURL = nil
 		}
 
-		previousImageURL, err := fetchDraftImageURLByID(r.Context(), p.conn, userID, draftID)
+		previousImageURL, err := repository.DraftGetImageURLByID(r.Context(), p.conn, userID, draftID)
 		if err == sql.ErrNoRows {
 			WriteError(w, r, NewError("NOT_FOUND", "draft not found", http.StatusNotFound))
 			return
@@ -320,7 +319,7 @@ func (p *PostsHandler) HandleDraftByID(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case http.MethodDelete:
-		existingImageURL, err := fetchDraftImageURLByID(r.Context(), p.conn, userID, draftID)
+		existingImageURL, err := repository.DraftGetImageURLByID(r.Context(), p.conn, userID, draftID)
 		if err == sql.ErrNoRows {
 			WriteError(w, r, NewError("NOT_FOUND", "draft not found", http.StatusNotFound))
 			return
@@ -352,23 +351,6 @@ func (p *PostsHandler) HandleDraftByID(w http.ResponseWriter, r *http.Request) {
 	default:
 		MethodNotAllowed(w, r)
 	}
-}
-
-func fetchDraftImageURLByID(ctx context.Context, db *sql.DB, userID, draftID int64) (*string, error) {
-	var imageURL sql.NullString
-	err := db.QueryRowContext(ctx, `
-		SELECT image_url
-		FROM posts
-		WHERE id = ? AND author_id = ? AND status = 'draft'
-	`, draftID, userID).Scan(&imageURL)
-	if err != nil {
-		return nil, err
-	}
-	if !imageURL.Valid {
-		return nil, nil
-	}
-	value := imageURL.String
-	return &value, nil
 }
 
 func replacedOrRemovedImageURL(previous, next *string) (string, bool) {
