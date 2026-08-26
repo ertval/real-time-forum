@@ -63,7 +63,14 @@ function syncCategoryOptions(documentRef, select, categories, selectedCategoryId
 	select.value = selectedCategoryId;
 }
 
-async function renderPosts(elements, state, pager, fetchRef, windowRef) {
+async function renderPosts(
+	elements,
+	state,
+	pager,
+	fetchRef,
+	windowRef,
+	isCurrentRequest = () => true,
+) {
 	const { postsOutput, postsEmpty, pagination } = elements;
 	const documentRef = postsOutput?.ownerDocument;
 
@@ -76,6 +83,10 @@ async function renderPosts(elements, state, pager, fetchRef, windowRef) {
 	pagination.hidden = true;
 
 	const payload = await loadPosts(fetchRef, windowRef, state);
+	if (!isCurrentRequest()) {
+		return;
+	}
+
 	const posts = Array.isArray(payload?.data) ? payload.data : [];
 
 	if (posts.length === 0) {
@@ -212,6 +223,16 @@ export function initFeedPage(options = {}) {
 	}
 
 	initReactionBindings({ documentRef, fetchRef });
+	let postsRequestSequence = 0;
+
+	function renderCurrentPosts() {
+		postsRequestSequence += 1;
+		const requestID = postsRequestSequence;
+		const requestState = { ...state };
+		return renderPosts(elements, requestState, pager, fetchRef, windowRef, () => {
+			return requestID === postsRequestSequence;
+		});
+	}
 
 	const pager = createPaginationController(documentRef, {
 		prevBtn: elements.prevPage,
@@ -223,7 +244,7 @@ export function initFeedPage(options = {}) {
 			}
 			state.page = page;
 			setFeedQueryState(windowRef, state);
-			void renderPosts(elements, state, pager, fetchRef, windowRef);
+			void renderCurrentPosts();
 		},
 	});
 
@@ -235,20 +256,20 @@ export function initFeedPage(options = {}) {
 		state.perPage = coercePerPage(nextPerPage);
 		state.page = 1;
 		setFeedQueryState(windowRef, state);
-		void renderPosts(elements, state, pager, fetchRef, windowRef);
+		void renderCurrentPosts();
 	});
 
 	elements.categoryFilter?.addEventListener('change', () => {
 		state.categoryId = elements.categoryFilter.value || '';
 		state.page = 1;
 		setFeedQueryState(windowRef, state);
-		void renderPosts(elements, state, pager, fetchRef, windowRef);
+		void renderCurrentPosts();
 	});
 
 	void (async () => {
 		const categories = await loadCategories(fetchRef);
 		syncCategoryOptions(documentRef, elements.categoryFilter, categories, state.categoryId);
-		await renderPosts(elements, state, pager, fetchRef, windowRef);
+		await renderCurrentPosts();
 	})();
 
 	return { state, elements };

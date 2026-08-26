@@ -28,6 +28,7 @@ const ALLOWED_HOSTS = new Set([
 	'fonts.googleapis.com', // style-src
 	'fonts.gstatic.com', // font-src
 	'www.w3.org', // SVG/XML namespace identifier, not a network fetch
+	'forum.local', // `new URL()` parsing sentinel for relative paths, never fetched
 ]);
 
 const ABSOLUTE_URL_PATTERN = /\bhttps?:\/\/([^\s"'`)>\\]+)/g;

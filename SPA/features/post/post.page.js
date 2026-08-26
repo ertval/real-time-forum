@@ -614,6 +614,10 @@ function validatePostForm(
 	return null;
 }
 
+function isPostFormMounted(context) {
+	return context?.root?.isConnected !== false && context?.form?.isConnected !== false;
+}
+
 async function handleCreateSubmit(context, payload, isDraft = false) {
 	const result = await createPost(context.fetchRef, {
 		title: payload.title,
@@ -623,6 +627,9 @@ async function handleCreateSubmit(context, payload, isDraft = false) {
 		imageURL: context.persistedImageURL,
 		status: isDraft ? 'draft' : 'published',
 	});
+	if (!isPostFormMounted(context)) {
+		return;
+	}
 
 	if (!result.ok) {
 		setPostFormFeedback(
@@ -654,6 +661,9 @@ async function handleEditSubmit(context, payload) {
 		imageFile: payload.imageFile,
 		removeImage: context.removeImage && !payload.imageFile,
 	});
+	if (!isPostFormMounted(context)) {
+		return;
+	}
 
 	if (!result.ok) {
 		if (result.status === 401) {
@@ -722,7 +732,9 @@ function bindPostFormEvents(context) {
 
 			await handleEditSubmit(context, payload);
 		} finally {
-			setPostFormBusy(context.form, false, '');
+			if (isPostFormMounted(context)) {
+				setPostFormBusy(context.form, false, '');
+			}
 		}
 	});
 }
