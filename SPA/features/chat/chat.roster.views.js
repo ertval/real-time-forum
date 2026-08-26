@@ -1,4 +1,30 @@
+// SPA/features/chat/chat.roster.views.js
+//
+// Markup for the persistent chat roster (D01).
+//
+// Each entry renders two SIBLING interactive elements inside the <li>:
+//   1. `.chat-roster__item` — the DM-open button, carrying the
+//      `data-roster-user-id` hook that `chat.roster.page.js` binds to.
+//   2. `.chat-roster__profile` — a `data-link` anchor to the user's profile
+//      (A07 / issue #68).
+//
+// They MUST stay siblings rather than nesting the anchor inside the row. A
+// nested anchor is matched by BOTH the roster row handler and the global
+// `a[data-link]` router handler in `core/app/create-app.js`, so a single click
+// opened the conversation and then immediately routed away to the profile.
+// Keeping them apart means `closest('[data-roster-user-id]')` misses clicks on
+// the profile link and `closest('a[data-link]')` misses clicks on the row, so
+// each affordance does exactly one thing. It also keeps the focusable anchor
+// out of the `role="button"` subtree, which ARIA forbids.
+
 import { escapeHTML } from '../../core/utils/html.js';
+
+const PROFILE_GLYPH = `
+	<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+		<circle cx="8" cy="5.25" r="2.75" fill="none" stroke="currentColor" stroke-width="1.5" />
+		<path d="M2.75 14a5.25 5.25 0 0 1 10.5 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+	</svg>
+`;
 
 export function renderRosterItem(entry) {
 	const userId = Number(entry?.user_id ?? 0);
@@ -19,16 +45,24 @@ export function renderRosterItem(entry) {
 			: '';
 
 	return `
-		<li class="${itemClass}"
-			data-roster-user-id="${userId}"
-			data-roster-username="${escapeHTML(username)}"
-			data-roster-online="${isOnline ? 'true' : 'false'}"
-			tabindex="0"
-			role="button"
-			aria-pressed="false">
-			<span class="${presenceClass}" aria-label="${presenceLabel}"></span>
-			<span class="chat-roster__name">${escapeHTML(username)}</span>
-			${previewMarkup}
+		<li class="chat-roster__entry">
+			<div class="${itemClass}"
+				data-roster-user-id="${userId}"
+				data-roster-username="${escapeHTML(username)}"
+				data-roster-online="${isOnline ? 'true' : 'false'}"
+				tabindex="0"
+				role="button"
+				aria-pressed="false">
+				<span class="${presenceClass}" aria-label="${presenceLabel}"></span>
+				<span class="chat-roster__name">${escapeHTML(username)}</span>
+				${previewMarkup}
+			</div>
+			<a class="chat-roster__profile profile-link"
+				data-link
+				href="/profile/${userId}"
+				data-roster-profile-link
+				title="View profile"
+				aria-label="View ${escapeHTML(username)}'s profile">${PROFILE_GLYPH}</a>
 		</li>
 	`;
 }

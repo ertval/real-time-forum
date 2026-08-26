@@ -44,8 +44,8 @@ Every mandatory audit question is satisfied with automated evidence.
 | 10 | Can comment on a post? | ✅ | B03 post-detail flow; `post-detail.views.test.js`, `comment-highlight.test.js` |
 | 11 | Comment visible on post detail (not feed)? | ✅ | B02 (feed has no comments) + B03; `feed.views.test.js` asserts no comment rendering, `post-detail.views.test.js` asserts comments |
 | 12 | Section showing online users? | ✅ | D01 roster; `chat.roster.views.test.js`, `chat.roster.live.test.js`; `A04-01/03` roster always visible in shell |
-| 13 | Chat users ordered by last message (Discord-style)? | ✅ | `chat.roster.logic.test.js` (recency ordering) |
-| 14 | New user with no messages ordered alphabetically? | ✅ | `chat.roster.logic.test.js` (alpha fallback after active conversations) |
+| 13 | Chat users ordered by last message (Discord-style)? | ✅ | Roster endpoint orders by recency then alpha (surfaced via `chat.roster.api.test.js`); `chat.roster.logic.test.js` covers the *live* reorder (`moveToTopForMessage`) |
+| 14 | New user with no messages ordered alphabetically? | ✅ | Same backend ordering; `chat.roster.logic.test.js` covers *live* reorder only (not the initial fetch order) |
 | 15 | Message format includes username and date? | ✅ | `chat.conversation.views.test.js` (sender + timestamp rendering) |
 | 16 | Recipient receives notification of a new DM? | ✅ | D04; `create-app.chat-socket.test.js`, `chat.conversation.live.test.js`, `chat_regression.test.mjs` |
 | 17 | Recipient receives the message in real time (no refresh)? | ✅ | D04; `chat.conversation.live.test.js`, `chat_regression.test.mjs` (live append on `dm.message`) |

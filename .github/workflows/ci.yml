@@ -41,7 +41,7 @@ jobs:
 
       - name: Run Backend Race Tests
         run: make test-race
-        
+
       - name: Run Frontend Tests
         run: make test-frontend
 

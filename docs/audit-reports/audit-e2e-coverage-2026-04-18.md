@@ -9,19 +9,19 @@ This table maps the `audit.md` requirements to the currently implemented tickets
 | **Infrastructure / Packages** | `A01` | Done | **Fully Functional** | CI/CD gates and dev tools are set up to enforce project standards and allowed packages. |
 | **Auth Gating** | `A05` | Done | **Fully Functional** | The system correctly identifies unauthenticated users and redirects them to the login flow. Verified by E2E negative testing. |
 | **Global Logout** | `A06` | Done | **Fully Functional** | The logout button is present in the global shell and correctly invalidates sessions across all routes. Verified by E2E. |
-| **Registration Flow** | `D10, C11` | Not Started* | **Partly Functional** | **Visual implementation** of the registration form (including Age, Gender, etc.) exists in `auth.views.js`, but backend persistence is pending `C10`. |
-| **Login Flow** | `D10, C11` | Not Started* | **Partly Functional** | Login logic is functional via API (used in tests); UI exists in `auth.views.js` but final wiring to the new contract is pending. |
-| **Forum (Posts/Comments)** | `B01-B04` | Not Started | **Nothing** | Routes and UI for creating/viewing posts and comments are pending Track B. |
-| **Chat (Roster/Presence)** | `D01, C05` | Not Started | **Nothing** | Roster UI and presence broadcasting logic are pending Track C/D. |
-| **Private Messaging** | `D02, D04, C06` | Not Started | **Nothing** | WebSocket-based real-time messaging and UI are pending Track C/D. |
-| **History / Scrolling** | `D03` | Not Started | **Nothing** | Pagination and throttled scroll loading are pending Track D. |
+| **Registration Flow** | `D10, C11` | Done | **Fully Functional** | Registration form (Age, Gender, Name) persists via `CreateUser`; verified by E2E (`A03-03`, `A07`). |
+| **Login Flow** | `D10, C11` | Done | **Fully Functional** | Login by username/email returns an `HttpOnly` session cookie; verified by E2E (`A05`, `A06`). |
+| **Forum (Posts/Comments)** | `B01-B04` | Done | **Fully Functional** | Post/comment CRUD, reactions, and feed rendering implemented and covered by unit/integration tests. |
+| **Chat (Roster/Presence)** | `D01, C05` | Done | **Fully Functional** | Roster UI, presence snapshot/update, and online list implemented; verified by `A04-01/03` and `chat.roster.*` tests. |
+| **Private Messaging** | `D02, D04, C06` | Done | **Fully Functional** | WebSocket `dm.send`/`dm.message` flow implemented; verified by `chat.conversation.*` and `chat_regression` tests. |
+| **History / Scrolling** | `D03` | Done | **Fully Functional** | Paginated history API plus throttled scroll loading implemented; verified by `chat.conversation.history.*` tests. |
 
 ## 2. Testing Strategy for Foundations (Track A)
 
 A common concern is how the Foundations (Track A) were verified before the User Interface (Track D) or the full Backend logic (Track C) were completed.
 
 ### 2.1 Headless Authentication (API Injection)
-The E2E test suite ([tickets.test.js](file:///home/ertval/code/zone-modules/real-time-forum/SPA/tests/e2e/tickets.test.js)) bypasses the missing login forms by communicating directly with the backend API.
+The E2E test suite ([tickets.test.js](SPA/tests/e2e/tickets.test.js)) bypasses the missing login forms by communicating directly with the backend API.
 * **Method**: The tests use Playwright's `page.request` to send raw POST requests to `/api/v1/users/register`.
 * **Verification**: This allows the test browser to obtain a session cookie, enabling the verification of the **Authenticated App Shell** (`A04`) and **Routing** (`A03`) without a manual login step.
 
