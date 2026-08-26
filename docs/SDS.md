@@ -441,7 +441,7 @@ On `dm.send`:
   - `SPA/core/`: Application-wide infrastructure:
     - `api/`: API clients and service definitions.
     - `router/`: Client-side routing logic.
-    - `state/`: Global state management using Proxy-based reactivity.
+    - `state/`: Global state is held in local module-scoped stores (the `SPA/core/state/` directory is reserved for this; no `Proxy` layer is implemented).
     - `utils/`: Shared helper functions.
   - `SPA/assets/`: Static assets such as global CSS, images, and sounds.
   - `SPA/index.html`: The single entry point for the application.

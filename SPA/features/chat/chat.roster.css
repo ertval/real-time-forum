@@ -7,7 +7,17 @@
 	gap: 0.3rem;
 }
 
+/* One roster entry holds two sibling controls: the DM-open row and the
+   profile link. See chat.roster.views.js for why they must not nest. */
+.chat-roster__entry {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
 .chat-roster__item {
+	flex: 1 1 auto;
+	min-width: 0;
 	display: grid;
 	grid-template-columns: auto 1fr;
 	grid-template-rows: auto auto;
@@ -29,6 +39,36 @@
 .chat-roster__item:focus-visible {
 	background: var(--bg-secondary);
 	border-color: var(--border-light);
+}
+
+/* Muted by default so the row keeps visual priority; the profile link is
+   always rendered (never hover-only) so it stays reachable on touch and by
+   keyboard. */
+.chat-roster__profile {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	border-radius: var(--radius-full);
+	color: var(--text-muted);
+	border: 1px solid transparent;
+	transition:
+		color var(--transition-fast),
+		background var(--transition-fast),
+		border-color var(--transition-fast);
+}
+
+.chat-roster__profile:hover,
+.chat-roster__profile:focus-visible {
+	color: var(--text-link);
+	background: var(--accent-soft);
+	border-color: rgba(13, 148, 136, 0.3);
+}
+
+.chat-roster__entry:hover .chat-roster__profile {
+	color: var(--text-secondary);
 }
 
 .chat-roster__item.is-selected {

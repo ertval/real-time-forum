@@ -67,7 +67,7 @@ Characteristics:
 - Modular ES modules
 - Feature slices are implemented for auth, feed, post, activity, shell, and profile routes
 - Each feature slice follows the `{feature}.api.js` / `{feature}.views.js` / `{feature}.page.js` separation (API client, view markup, page/controller lifecycle)
-- Chat and messaging areas are in active development
+- Chat and messaging areas are implemented (roster, presence, and private messaging over WebSockets)
 - Client-side Routing
 - Vitest for testing suite (Unit, Integration, E2E)
 
@@ -77,8 +77,8 @@ Characteristics:
 
 Supported authentication methods:
 
--   Email / Password
--   Google & GitHub OAuth (Legacy/Retained - Auth gating primary focus)
+-   Email / Password (primary, audited auth flow)
+-   Google & GitHub OAuth helpers are retained in `internal/auth/` but are not part of the audited authentication flow
 
 Authentication design:
 

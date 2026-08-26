@@ -81,7 +81,7 @@ free-ports:
 # 🧪 Code Quality
 # -----------------------------------------------------
 
-test: test-backend test-frontend test-e2e
+test: test-backend test-race test-frontend test-e2e
 
 verify-infra:
 	@./scripts/verify-infrastructure.sh
@@ -92,6 +92,22 @@ lint:
 test-backend:
 	@mkdir -p $(TEST_CACHE_DIR) $(TEST_TMP_DIR)
 	@GOCACHE=$(TEST_CACHE_DIR) GOTMPDIR=$(TEST_TMP_DIR) go test ./...
+
+# Packages carrying concurrent state. `internal/ws` is the reason this target
+# exists: the Hub presence map is mutated from every reader goroutine, and
+# TestConcurrentAddRemove cannot fail without -race.
+RACE_PKGS = ./cmd/... ./internal/ws/... ./internal/middleware/... ./internal/handlers/... ./internal/db/...
+
+# The race gate. Deliberately excludes ./internal/tests: the httptest
+# integration suite runs 37s clean but ~351s under -race (~9x), which is too
+# slow for the default gate. Use `make test-race-all` for the full sweep.
+test-race:
+	@mkdir -p $(TEST_CACHE_DIR) $(TEST_TMP_DIR)
+	@GOCACHE=$(TEST_CACHE_DIR) GOTMPDIR=$(TEST_TMP_DIR) go test -race $(RACE_PKGS)
+
+test-race-all:
+	@mkdir -p $(TEST_CACHE_DIR) $(TEST_TMP_DIR)
+	@GOCACHE=$(TEST_CACHE_DIR) GOTMPDIR=$(TEST_TMP_DIR) go test -race ./...
 
 test-frontend:
 	@bun run policy
