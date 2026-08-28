@@ -73,6 +73,9 @@ export function renderMessageList(messages, currentUserId) {
 	return `<ul class="chat-conversation__messages" data-conversation-messages>${renderMessageItems(messages, currentUserId)}</ul>`;
 }
 
+// The composer markup is re-rendered on its own when the other party's presence
+// flips mid-conversation (issue #50), so it is kept as one self-contained block
+// that can replace the contents of the composer region.
 export function renderComposer(isOnline) {
 	const disabledAttr = isOnline ? '' : 'disabled';
 	const placeholder = isOnline ? 'Type a message…' : 'User is offline';
@@ -117,12 +120,18 @@ export function renderComposer(isOnline) {
 	`;
 }
 
+// Shared by the initial render and by the live presence patch in
+// `chat.conversation.page.js`, so the two cannot drift apart (issue #50).
+export function presenceClassName(isOnline) {
+	return isOnline
+		? 'chat-conversation__presence chat-conversation__presence--online'
+		: 'chat-conversation__presence chat-conversation__presence--offline';
+}
+
 export function renderConversation({ username, isOnline, messages, currentUserId } = {}) {
 	const safeUsername = String(username ?? '');
 	const online = Boolean(isOnline);
-	const presenceClass = online
-		? 'chat-conversation__presence chat-conversation__presence--online'
-		: 'chat-conversation__presence chat-conversation__presence--offline';
+	const presenceClass = presenceClassName(online);
 
 	return `
 		<div class="chat-conversation" data-conversation-view>
@@ -133,13 +142,15 @@ export function renderConversation({ username, isOnline, messages, currentUserId
 					</button>
 					<span class="chat-conversation__title">${escapeHTML(safeUsername)}</span>
 				</div>
-				<span class="${presenceClass}">${online ? 'online' : 'offline'}</span>
+				<span class="${presenceClass}" data-conversation-presence>${online ? 'online' : 'offline'}</span>
 			</header>
 			<p class="chat-conversation__error" data-conversation-error role="alert" hidden></p>
 			<div class="chat-conversation__scroll" data-conversation-scroll>
 				${renderMessageList(messages, currentUserId)}
 			</div>
-			${renderComposer(online)}
+			<div class="chat-conversation__composer-region" data-conversation-composer-region>
+				${renderComposer(online)}
+			</div>
 		</div>
 	`;
 }

@@ -1,5 +1,13 @@
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { resetAppState } from '../../../../core/state/app-state.js';
 import { initChatConversation } from '../../../../features/chat/chat.conversation.page.js';
+
+// The session/presence slices are one module-level store shared by every slice
+// (issue #76), so each case starts from a clean slot set rather than inheriting
+// the previous one's identity and presence.
+beforeEach(() => {
+	resetAppState();
+});
 
 async function flushMicrotasks() {
 	for (let i = 0; i < 10; i += 1) {

@@ -1,11 +1,17 @@
 import { WS_EVENTS } from '../../core/realtime/chat-socket.js';
-import { fetchCurrentUserId } from './chat.conversation.api.js';
+import {
+	ensurePresenceBridge,
+	getOnlineUserIds,
+	seedPresenceFromRoster,
+	subscribePresence,
+} from '../../core/state/presence.js';
+import { ensureCurrentUserId, getCurrentUserId } from '../../core/state/session.js';
 import { fetchRoster } from './chat.roster.api.js';
 import {
-	applySnapshot,
+	hasEntry,
 	moveToTopForMessage,
 	previewForMessage,
-	setPresence,
+	withPresence,
 } from './chat.roster.logic.js';
 import { renderRosterList } from './chat.roster.views.js';
 
@@ -13,6 +19,12 @@ const ROSTER_BOUND_ATTR = 'data-roster-bound';
 const ROSTER_ROOT_SELECTOR = '[data-chat-roster]';
 const ROSTER_LIST_ID = 'roster-list';
 const ROW_SELECTOR = '[data-roster-user-id]';
+
+// A user who registered after this roster was fetched has no row, so presence
+// and dm frames about them would otherwise be dropped on the floor (issue #50).
+// The refetch is debounced because a burst of frames (a fresh presence snapshot
+// listing several strangers) must cost one request, not one per stranger.
+const UNKNOWN_USER_REFETCH_MS = 400;
 
 function clearSelection(rosterRoot) {
 	if (typeof rosterRoot.querySelectorAll !== 'function') {
@@ -69,26 +81,24 @@ export function initChatRoster(options = {}) {
 
 	rosterRoot.setAttribute(ROSTER_BOUND_ATTR, 'true');
 
-	// Single source of truth for the painted roster. Presence and message events
-	// mutate this through the pure helpers, then trigger a re-render.
+	const setTimeoutRef =
+		options.setTimeoutRef ??
+		(typeof windowRef.setTimeout === 'function'
+			? windowRef.setTimeout.bind(windowRef)
+			: typeof setTimeout === 'function'
+				? setTimeout
+				: null);
+
+	// Rows and their ordering are owned here; is_online is NOT — that is
+	// projected from the presence store at render time (issue #76).
 	const state = { entries: [], selectedUserId: 0 };
 
-	// The signed-in user id is needed to work out the "other party" of a live
-	// dm.message so the right roster row floats to the top. Resolved lazily.
-	let currentUserId = null;
-	let currentUserPromise = null;
-	function ensureCurrentUserId() {
-		if (currentUserId !== null) {
-			return Promise.resolve(currentUserId);
-		}
-		if (!currentUserPromise) {
-			currentUserPromise = fetchCurrentUserId(fetchRef).then((id) => {
-				currentUserId = id;
-				return id;
-			});
-		}
-		return currentUserPromise;
-	}
+	// Presence frames name user ids, not roster rows. Ids we have already tried
+	// (and failed) to resolve stay suppressed so a viewer's own id — which is
+	// online but deliberately absent from their own roster — cannot spin the
+	// refetch forever.
+	const attemptedUnknownIds = new Set();
+	let refetchTimer = null;
 
 	// Re-applies the active selection after innerHTML rebuilds the rows, looking
 	// the row up by id since the previously selected element no longer exists.
@@ -108,8 +118,57 @@ export function initChatRoster(options = {}) {
 		if (!listMount) {
 			return;
 		}
-		listMount.innerHTML = renderRosterList(state.entries);
+		listMount.innerHTML = renderRosterList(withPresence(state.entries, getOnlineUserIds()));
 		reapplySelection();
+	}
+
+	async function reloadRoster() {
+		const entries = await fetchRoster(fetchRef);
+		if (entries.length === 0) {
+			// A failed or empty refetch must not wipe the rows already on screen.
+			return;
+		}
+		state.entries = entries;
+		seedPresenceFromRoster(entries);
+		// Anyone the refetch actually admitted becomes eligible again; ids still
+		// missing stay suppressed so they cannot re-trigger the debounce.
+		for (const id of [...attemptedUnknownIds]) {
+			if (hasEntry(state.entries, id)) {
+				attemptedUnknownIds.delete(id);
+			}
+		}
+		renderRoster();
+	}
+
+	// Schedules the debounced refetch when `userId` has no row yet.
+	function admitUnknownUser(userId) {
+		const id = Number(userId ?? 0);
+		if (!Number.isFinite(id) || id <= 0) {
+			return;
+		}
+
+		// Until GET /users/me resolves, the viewer's own id is indistinguishable
+		// from a stranger's — and the viewer is online but never in their own
+		// roster, so guessing wrong costs a refetch on every page load. Frames
+		// seen during that window are replayed once identity is known.
+		const me = getCurrentUserId();
+		if (me === 0 || id === me) {
+			return;
+		}
+
+		if (hasEntry(state.entries, id) || attemptedUnknownIds.has(id)) {
+			return;
+		}
+
+		attemptedUnknownIds.add(id);
+		if (typeof setTimeoutRef !== 'function' || refetchTimer !== null) {
+			return;
+		}
+
+		refetchTimer = setTimeoutRef(() => {
+			refetchTimer = null;
+			void reloadRoster();
+		}, UNKNOWN_USER_REFETCH_MS);
 	}
 
 	function selectFromRow(row) {
@@ -138,30 +197,39 @@ export function initChatRoster(options = {}) {
 	});
 
 	// --- Live WebSocket-driven updates (D04) ---------------------------------
-	if (typeof documentRef.addEventListener === 'function') {
-		documentRef.addEventListener(WS_EVENTS.PRESENCE_SNAPSHOT, (event) => {
-			state.entries = applySnapshot(state.entries, event?.detail?.users);
-			renderRoster();
-		});
+	// Presence frames land in the store via the shared bridge; the roster just
+	// repaints from it and asks for a refetch when a stranger shows up.
+	ensurePresenceBridge(documentRef);
 
-		documentRef.addEventListener(WS_EVENTS.PRESENCE_UPDATE, (event) => {
-			const detail = event?.detail;
-			if (!detail) {
-				return;
+	subscribePresence((onlineIds, previousOnlineIds) => {
+		// Either direction names a user worth having a row for, so both the ids
+		// that appeared and the ids that dropped out are candidates.
+		for (const id of onlineIds) {
+			if (!previousOnlineIds?.has?.(id)) {
+				admitUnknownUser(id);
 			}
-			state.entries = setPresence(state.entries, detail.userId, detail.isOnline);
-			renderRoster();
-		});
+		}
+		for (const id of previousOnlineIds ?? []) {
+			if (!onlineIds.has(id)) {
+				admitUnknownUser(id);
+			}
+		}
+		renderRoster();
+	});
 
+	if (typeof documentRef.addEventListener === 'function') {
 		documentRef.addEventListener(WS_EVENTS.DM_MESSAGE, (event) => {
 			const message = event?.detail?.message;
 			if (!message) {
 				return;
 			}
-			void ensureCurrentUserId().then((me) => {
+			void ensureCurrentUserId(fetchRef).then((me) => {
 				const senderId = Number(message.sender_id ?? 0);
 				const recipientId = Number(message.recipient_id ?? 0);
 				const otherUserId = senderId === me ? recipientId : senderId;
+				// A DM from someone who is not in the roster yet is the other way
+				// a new user can appear (issue #50).
+				admitUnknownUser(otherUserId);
 				state.entries = moveToTopForMessage(state.entries, otherUserId, previewForMessage(message));
 				renderRoster();
 			});
@@ -169,8 +237,18 @@ export function initChatRoster(options = {}) {
 	}
 
 	void (async () => {
-		state.entries = await fetchRoster(fetchRef);
+		// The current user id is resolved eagerly so `admitUnknownUser` can tell
+		// the viewer's own presence apart from a genuine stranger's.
+		const [, entries] = await Promise.all([ensureCurrentUserId(fetchRef), fetchRoster(fetchRef)]);
+		state.entries = entries;
+		seedPresenceFromRoster(entries);
 		renderRoster();
+
+		// Replay whatever presence already arrived: frames that landed before the
+		// identity and the roster were known were deliberately not acted on.
+		for (const id of getOnlineUserIds()) {
+			admitUnknownUser(id);
+		}
 	})();
 
 	return { rosterRoot };

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import {
-	applySnapshot,
+	hasEntry,
 	moveToTopForMessage,
 	previewForMessage,
-	setPresence,
+	withPresence,
 } from '../../../../features/chat/chat.roster.logic.js';
 
 function roster() {
@@ -14,12 +14,11 @@ function roster() {
 	];
 }
 
-describe('applySnapshot', () => {
-	test('marks is_online true only for users present and online in the snapshot', () => {
-		const result = applySnapshot(roster(), [
-			{ user_id: 1, is_online: true },
-			{ user_id: 2, is_online: false },
-		]);
+// Presence itself moved to `core/state/presence.js` (issue #76); what stays
+// here is the render-time projection of that store onto the roster rows.
+describe('withPresence', () => {
+	test('marks is_online true only for ids in the online set', () => {
+		const result = withPresence(roster(), new Set([1]));
 
 		expect(result.map((e) => [e.user_id, e.is_online])).toEqual([
 			[1, true],
@@ -30,47 +29,35 @@ describe('applySnapshot', () => {
 
 	test('returns a new array and does not mutate the input', () => {
 		const entries = roster();
-		const result = applySnapshot(entries, [{ user_id: 2, is_online: true }]);
+		const result = withPresence(entries, new Set([2]));
 
 		expect(result).not.toBe(entries);
 		expect(result[0]).not.toBe(entries[0]);
 		expect(entries[1].is_online).toBe(true); // unchanged
 	});
 
-	test('non-array users argument marks everyone offline', () => {
-		const result = applySnapshot(roster(), undefined);
+	test('a non-Set argument marks everyone offline', () => {
+		const result = withPresence(roster(), undefined);
 		expect(result.every((e) => e.is_online === false)).toBe(true);
 	});
 
 	test('non-array entries returns []', () => {
-		expect(applySnapshot(null, [])).toEqual([]);
+		expect(withPresence(null, new Set())).toEqual([]);
 	});
 });
 
-describe('setPresence', () => {
-	test('flips a single known user without touching others', () => {
-		const result = setPresence(roster(), 1, true);
-		expect(result[0].is_online).toBe(true);
-		expect(result[1].is_online).toBe(true);
-		expect(result[2].is_online).toBe(false);
+describe('hasEntry (#50)', () => {
+	test('is true for a user with a row', () => {
+		expect(hasEntry(roster(), 2)).toBe(true);
 	});
 
-	test('ignores unknown users', () => {
-		const entries = roster();
-		const result = setPresence(entries, 999, true);
-		expect(result.map((e) => e.is_online)).toEqual([false, true, false]);
+	test('is false for a user who has no row yet', () => {
+		expect(hasEntry(roster(), 999)).toBe(false);
 	});
 
-	test('returns a new array and does not mutate the input', () => {
-		const entries = roster();
-		const result = setPresence(entries, 2, false);
-		expect(result).not.toBe(entries);
-		expect(entries[1].is_online).toBe(true);
-		expect(result[1].is_online).toBe(false);
-	});
-
-	test('non-array entries returns []', () => {
-		expect(setPresence(undefined, 1, true)).toEqual([]);
+	test('is false for a non-array roster', () => {
+		expect(hasEntry(null, 1)).toBe(false);
+		expect(hasEntry(undefined, 1)).toBe(false);
 	});
 });
 

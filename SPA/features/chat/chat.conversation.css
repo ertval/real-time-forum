@@ -146,6 +146,15 @@
 	padding: 1rem 0.5rem;
 }
 
+/* Wraps the attachment preview, composer form and offline note so the whole
+   block can be re-rendered in place when the other party's presence flips
+   (issue #50) without disturbing the scroll region above it. */
+.chat-conversation__composer-region {
+	flex: 0 0 auto;
+	display: flex;
+	flex-direction: column;
+}
+
 .chat-conversation__attachment {
 	display: flex;
 	align-items: center;

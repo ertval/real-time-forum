@@ -11,6 +11,7 @@
 //   E2E-02  presence transition (online -> offline when a peer disconnects)
 //   E2E-03  roster reorder (an incoming DM lifts that peer to the top)
 //   E2E-04  offline-composer disable
+//   E2E-08  the OPEN conversation follows presence live (issue #50)
 //   E2E-05  throttled history scroll (incremental paging, rate-limited)
 //
 // plus two that guard the roster contract the ticket also touches:
@@ -237,6 +238,38 @@ test.describe('Chat E2E (two contexts)', () => {
 			await expect(alice.page.locator('[data-conversation-input]')).toBeDisabled();
 			await expect(alice.page.locator('[data-conversation-send]')).toBeDisabled();
 			await expect(alice.page.locator('[data-conversation-offline]')).toBeVisible();
+		} finally {
+			await alice.context.close();
+		}
+	});
+
+	// Issue #50: the composer used to freeze at the presence the roster row had
+	// when the conversation was opened. E2E-04 above only proves the disabled
+	// state when the peer was ALREADY offline at open time; this one opens the
+	// thread while the peer is online and never touches the roster again.
+	test('D04-E2E-08: an open conversation follows presence without reselecting', async ({
+		browser,
+	}) => {
+		const alice = await newUser(browser, 'liva');
+		const bob = await newUser(browser, 'livb');
+
+		try {
+			await alice.page.reload();
+			await openConversationWith(alice.page, bob.credentials.username);
+
+			// Opened while Bob is online: the composer is usable.
+			await expect(alice.page.locator('[data-conversation-input]')).toBeEnabled();
+			await expect(alice.page.locator('[data-conversation-offline]')).toHaveCount(0);
+
+			// Bob disconnects. Alice does not reload and does not re-click the row.
+			await bob.context.close();
+
+			await expect(alice.page.locator('[data-conversation-input]')).toBeDisabled({
+				timeout: 15000,
+			});
+			await expect(alice.page.locator('[data-conversation-send]')).toBeDisabled();
+			await expect(alice.page.locator('[data-conversation-offline]')).toBeVisible();
+			await expect(alice.page.locator('[data-conversation-presence]')).toHaveText('offline');
 		} finally {
 			await alice.context.close();
 		}

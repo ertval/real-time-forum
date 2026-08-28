@@ -15,6 +15,7 @@ import { renderAuthenticatedShell } from '../../features/shell/shell.views.js';
 import { createChatSocket } from '../realtime/chat-socket.js';
 import { renderTemplate } from '../router/render-template.js';
 import { matchRoute, normalizePathname } from '../router/routes.js';
+import { clearSession, isAuthenticated, setAuthenticated } from '../state/session.js';
 
 const AUTH_SHELL_SELECTOR = '[data-auth-shell]';
 const AUTH_OUTLET_SELECTOR = '.app-shell__outlet';
@@ -50,19 +51,19 @@ async function resolveSession(fetchRef) {
 	}
 }
 
-function enforceRouteAccess(match, isAuthenticated) {
+function enforceRouteAccess(match, authenticated) {
 	if (!match) {
 		return {
-			redirectTo: isAuthenticated ? '/' : '/login',
+			redirectTo: authenticated ? '/' : '/login',
 			match: null,
 		};
 	}
 
-	if (match.route.access === 'protected' && !isAuthenticated) {
+	if (match.route.access === 'protected' && !authenticated) {
 		return { redirectTo: '/login', match: null };
 	}
 
-	if (match.route.access === 'public-only' && isAuthenticated) {
+	if (match.route.access === 'public-only' && authenticated) {
 		return { redirectTo: '/', match: null };
 	}
 
@@ -110,18 +111,20 @@ export function createApp(options = {}) {
 			? options.setTimeoutRef
 			: windowRef.setTimeout.bind(windowRef);
 
+	// `isAuthenticated` and the signed-in user id live in the global session
+	// slice (`core/state/session.js`, issue #76) rather than in this closure, so
+	// the chat slices read the same identity instead of resolving their own.
 	const state = {
-		isAuthenticated: false,
 		activePath: normalizePathname(windowRef.location.pathname || '/'),
 		authShellRoot: null,
 		authShellOutlet: null,
 	};
 
 	function onUnauthorized() {
-		if (!state.isAuthenticated) {
+		if (!isAuthenticated()) {
 			return;
 		}
-		state.isAuthenticated = false;
+		clearSession();
 		stopNotifications();
 		stopChat();
 		goTo('/login', true);
@@ -303,7 +306,7 @@ export function createApp(options = {}) {
 		}
 
 		const match = matchRoute(normalizedPath);
-		const access = enforceRouteAccess(match, state.isAuthenticated);
+		const access = enforceRouteAccess(match, isAuthenticated());
 
 		if (access.redirectTo) {
 			const normalizedRedirect = normalizePathname(access.redirectTo);
@@ -346,7 +349,7 @@ export function createApp(options = {}) {
 			return;
 		}
 
-		state.isAuthenticated = false;
+		clearSession();
 		stopNotifications();
 		stopChat();
 		goTo('/login', true);
@@ -395,7 +398,7 @@ export function createApp(options = {}) {
 			fetchRef,
 			navigate,
 			onSuccess() {
-				state.isAuthenticated = true;
+				setAuthenticated(true);
 				startNotifications();
 				startChat();
 			},
@@ -408,12 +411,12 @@ export function createApp(options = {}) {
 
 	async function boot() {
 		const session = await resolveSession(fetchRef);
-		state.isAuthenticated = session.isAuthenticated;
+		setAuthenticated(session.isAuthenticated);
 
 		handleLocationChange();
 		hideLoadingOverlay(documentRef, setTimeoutRef);
 
-		if (state.isAuthenticated) {
+		if (isAuthenticated()) {
 			startNotifications();
 			startChat();
 		}
@@ -441,6 +444,6 @@ export function createApp(options = {}) {
 		stop,
 		navigate,
 		handleLocationChange,
-		getState: () => ({ ...state }),
+		getState: () => ({ ...state, isAuthenticated: isAuthenticated() }),
 	};
 }
