@@ -132,13 +132,7 @@ func (u *UsersHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session_token",
-		Value:    session.Token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, sessionCookie(session.Token))
 
 	WriteCreated(w, map[string]any{
 		"id":      userID,
@@ -190,13 +184,7 @@ func (u *UsersHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session_token",
-		Value:    session.Token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, sessionCookie(session.Token))
 
 	WriteOK(w, map[string]any{
 		"message": "Login successful",
@@ -213,7 +201,7 @@ func (u *UsersHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cookie, err := r.Cookie("session_token")
+	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil {
 		WriteError(w, r, NewError(
 			"UNAUTHORIZED",
@@ -231,14 +219,7 @@ func (u *UsersHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[AUTH][LOGOUT] session invalidation failed: %v", err)
 	}
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session_token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, clearedSessionCookie())
 
 	WriteOK(w, map[string]string{
 		"message": "logout successful",

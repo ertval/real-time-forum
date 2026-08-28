@@ -18,6 +18,15 @@
 // out of the `role="button"` subtree, which ARIA forbids.
 
 import { escapeHTML } from '../../core/utils/html.js';
+import { totalUnread, unreadCount } from './chat.roster.logic.js';
+
+// Counts above this render as "9+" so a long-ignored thread cannot stretch the
+// row or the heading badge.
+const UNREAD_DISPLAY_CAP = 9;
+
+function unreadLabel(count) {
+	return count > UNREAD_DISPLAY_CAP ? `${UNREAD_DISPLAY_CAP}+` : String(count);
+}
 
 const PROFILE_GLYPH = `
 	<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
@@ -44,18 +53,29 @@ export function renderRosterItem(entry) {
 			? `<span class="chat-roster__preview">${escapeHTML(rawPreview)}</span>`
 			: '';
 
+	// Unread badge (audit Q16). A DM used to announce itself only by reordering
+	// the roster, which is invisible in a list this long — the row now carries a
+	// count, and the row itself is marked so it can be styled as unread.
+	const unread = unreadCount(entry);
+	const unreadMarkup = unread
+		? `<span class="chat-roster__unread" data-roster-unread aria-label="${unread} unread ${unread === 1 ? 'message' : 'messages'}">${unreadLabel(unread)}</span>`
+		: '';
+	const unreadClass = unread ? ' chat-roster__item--unread' : '';
+
 	return `
 		<li class="chat-roster__entry">
-			<div class="${itemClass}"
+			<div class="${itemClass}${unreadClass}"
 				data-roster-user-id="${userId}"
 				data-roster-username="${escapeHTML(username)}"
 				data-roster-online="${isOnline ? 'true' : 'false'}"
+				data-roster-unread-count="${unread}"
 				tabindex="0"
 				role="button"
 				aria-pressed="false">
 				<span class="${presenceClass}" aria-label="${presenceLabel}"></span>
 				<span class="chat-roster__name">${escapeHTML(username)}</span>
 				${previewMarkup}
+				${unreadMarkup}
 			</div>
 			<a class="chat-roster__profile profile-link"
 				data-link
@@ -74,4 +94,16 @@ export function renderRosterList(entries) {
 
 	const items = entries.map((entry) => renderRosterItem(entry)).join('');
 	return `<ul class="chat-roster" data-roster-list>${items}</ul>`;
+}
+
+// The roster-wide tally, rendered next to the panel heading. The per-row badge
+// is useless on its own here: the roster lists every registered user, so the
+// row that just went unread is very often scrolled out of view.
+export function renderRosterUnreadBadge(entries) {
+	const total = totalUnread(entries);
+	if (total === 0) {
+		return '';
+	}
+
+	return `<span class="chat-panel__unread" data-roster-unread-total aria-label="${total} unread ${total === 1 ? 'message' : 'messages'}">${unreadLabel(total)}</span>`;
 }

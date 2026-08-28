@@ -160,32 +160,58 @@ export function createApp(options = {}) {
 		chatSocket?.close?.();
 	}
 
-	// Forwards a composer submission to the backend as a dm.send frame. A closed
-	// socket surfaces a chat.error so the conversation panel can show it.
-	function onSendMessage(event) {
-		const detail = event?.detail;
+	// Builds the dm.send payload from a composer submission, or null when the
+	// submission carries nothing worth sending.
+	//
+	// D08 (bonus): an optional pre-uploaded DM image URL travels with the frame.
+	// A message may carry just text, just an image, or both — only a frame with
+	// neither is dropped.
+	function buildSendPayload(detail) {
 		const recipientId = Number(detail?.recipientId ?? 0);
 		const body = String(detail?.body ?? '').trim();
-		// D08 (bonus): an optional pre-uploaded DM image URL travels with the frame.
-		// A message may carry just text, just an image, or both — only a frame with
-		// neither is dropped.
 		const imageUrl = typeof detail?.imageUrl === 'string' ? detail.imageUrl.trim() : '';
+
 		if (!recipientId || (!body && !imageUrl)) {
-			return;
+			return null;
 		}
 
 		const payload = { recipient_id: recipientId, body };
 		if (imageUrl) {
 			payload.image_url = imageUrl;
 		}
+		return payload;
+	}
 
-		const sent = chatSocket?.send?.('dm.send', payload);
-		if (sent === false && typeof CustomEvent === 'function') {
-			documentRef.dispatchEvent?.(
-				new CustomEvent('chat:error', {
-					detail: { code: 'NOT_CONNECTED', message: 'Not connected. Your message was not sent.' },
-				}),
-			);
+	function reportSendFailure() {
+		if (typeof CustomEvent !== 'function') {
+			return;
+		}
+		documentRef.dispatchEvent?.(
+			new CustomEvent('chat:error', {
+				detail: { code: 'NOT_CONNECTED', message: 'Not connected. Your message was not sent.' },
+			}),
+		);
+	}
+
+	// Forwards a composer submission to the backend as a dm.send frame. A closed
+	// socket surfaces a chat.error so the conversation panel can show it.
+	function onSendMessage(event) {
+		const detail = event?.detail;
+		const payload = buildSendPayload(detail);
+		if (!payload) {
+			return;
+		}
+
+		if (chatSocket?.send?.('dm.send', payload) === false) {
+			reportSendFailure();
+			return;
+		}
+
+		// Tells the composer the frame left the client, so it knows whether it is
+		// safe to clear what the user typed. This listener runs synchronously
+		// during dispatchEvent, so the flag is set before the composer reads it.
+		if (detail && typeof detail === 'object') {
+			detail.accepted = true;
 		}
 	}
 

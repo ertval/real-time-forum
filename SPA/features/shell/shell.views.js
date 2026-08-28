@@ -33,7 +33,10 @@ export function renderAuthenticatedShell(content) {
 				</main>
 				<aside class="app-shell__chat" aria-label="Direct messages">
 					<section class="chat-panel" data-chat-roster>
-						<h2 class="chat-panel__title chat-panel__title--spaced">Chat</h2>
+						<h2 class="chat-panel__title chat-panel__title--spaced">
+							<span>Chat</span>
+							<span class="chat-panel__unread-slot" data-roster-unread-slot></span>
+						</h2>
 						<div id="roster-list" class="chat-panel__roster">
 							<p class="chat-panel__empty">No active chats</p>
 						</div>

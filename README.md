@@ -20,12 +20,12 @@ A powerhouse, production-grade **Real-Time Single-Page Application (SPA)**. Buil
 
 ## 🚦 Project Status
 
-The project is currently in **Active Development (Wave 3)**.
+All three delivery waves are **complete**; the project is in maintenance.
 
 - **Foundations (Wave 1)**: ✅ Complete
 - **Auth & Core Forum (Wave 2)**: ✅ Complete
 - **Real-Time Chat (Wave 3)**: ✅ Complete
-- **Bonus Features**: ✅ User Profiles (A07) implemented ahead of schedule.
+- **Bonus Features**: ✅ User profiles, DM image attachments
 
 Check the [Ticket Tracker](docs/ticket-tracker.md) for detailed progress.
 
@@ -49,8 +49,10 @@ Check the [Ticket Tracker](docs/ticket-tracker.md) for detailed progress.
 ### 💬 Real-Time Private Messaging
 - **Dynamic Roster**: A persistent chat sidebar with live presence indicators.
 - **Intelligent Sorting**: Users are ordered by latest activity or alphabetically for new connections.
+- **Unread Badges**: An arriving message marks its conversation, and the roster heading carries a running total—so a new DM is visible even when its row is scrolled away.
 - **Elastic History**: Infinite-scroll chat history loading (10-message batches) with smart throttling.
 - **Live Delivery**: Instant message arrival via WebSockets—no refresh, no delay.
+- **Self-Healing Socket**: A dropped connection reconnects on its own with exponential backoff.
 - **Bonus Capabilities**: Send images in DMs and view full user profiles.
 
 ---
@@ -61,7 +63,7 @@ Check the [Ticket Tracker](docs/ticket-tracker.md) for detailed progress.
 - **Engine**: Go 1.24+ (Standard Library focus)
 - **Database**: SQLite (ACID compliant persistence)
 - **Real-Time**: `gorilla/websocket` for low-latency events
-- **Security**: `bcrypt` hashing & `google/uuid` session tracking
+- **Security**: `bcrypt` hashing & `google/uuid` session tracking; case-insensitive account identifiers
 - **Concurrency**: Advanced Goroutine/Channel patterns for maximum throughput
 
 ### Frontend Stack

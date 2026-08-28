@@ -243,9 +243,23 @@ function createDocumentRef(rosterRoot, activeRoot) {
 		},
 		dispatchEvent(event) {
 			this.dispatched.push(event);
+			// Mirror a real document: listeners run synchronously during dispatch,
+			// which is how the composer learns whether the app shell accepted its
+			// outbound frame before it clears the typed text.
+			fireListeners(listeners, event?.type, event);
 			return true;
 		},
 	};
+}
+
+// Stands in for the app shell's SEND_MESSAGE_EVENT listener, which owns the
+// socket and reports whether the frame actually left the client.
+function acceptSends(documentRef, accepted = true) {
+	documentRef.addEventListener(SEND_MESSAGE_EVENT, (event) => {
+		if (event?.detail) {
+			event.detail.accepted = accepted;
+		}
+	});
 }
 
 function okJson(body) {
@@ -550,6 +564,7 @@ describe('D06 — live messaging across roster and conversation', () => {
 			history: [],
 		});
 
+		acceptSends(documentRef);
 		selectUser(documentRef, { userId: 2, username: 'bob', isOnline: true });
 		await flushMicrotasks();
 
@@ -564,7 +579,7 @@ describe('D06 — live messaging across roster and conversation', () => {
 
 		const sends = documentRef.dispatched.filter((e) => e.type === SEND_MESSAGE_EVENT);
 		expect(sends).toHaveLength(1);
-		expect(sends[0].detail).toEqual({ recipientId: 2, body: 'hello bob' });
+		expect(sends[0].detail).toEqual({ recipientId: 2, body: 'hello bob', accepted: true });
 		// Input cleared after handing the message to the transport.
 		expect(input.value).toBe('');
 	});

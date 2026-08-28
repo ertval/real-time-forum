@@ -191,7 +191,7 @@ describe('notification center runtime', () => {
 		expect(dom.dropdown.innerHTML).toContain('notification__item--unread');
 	});
 
-	test('start uses a 5s interval and prevents duplicates', () => {
+	test('start uses the 60s safety-net interval and prevents duplicates', () => {
 		const dom = createDocument();
 		const fetchRef = vi.fn(async () => notificationsResponse([], 0));
 		const timers = timerControls();
@@ -202,7 +202,7 @@ describe('notification center runtime', () => {
 		center.start();
 
 		expect(timers.setIntervalRef).toHaveBeenCalledTimes(1);
-		expect(timers.setIntervalRef).toHaveBeenCalledWith(expect.any(Function), 5000);
+		expect(timers.setIntervalRef).toHaveBeenCalledWith(expect.any(Function), 60000);
 		expect(center.isPolling()).toBe(true);
 	});
 

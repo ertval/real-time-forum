@@ -12,15 +12,19 @@ The project follows a clean, layered Go architecture with strict
 separation between persistence, HTTP logic, middleware, and frontend.
 
 web/
-  static/            → Legacy and shared static assets
-  templates/         → Legacy HTML templates
+  static/            → Shared static assets and user uploads
+  errors/            → Server-rendered HTTP error page (backend only, never part
+                       of SPA navigation — the SPA itself is one HTML file)
 SPA/                 → Single Page Application (Modern Vanilla JS ES2026+)
-  index.html         → SPA Shell Entrypoint
+  index.html         → SPA Shell Entrypoint (the single HTML document)
   main.js            → Thin bootstrap + public exports for tests
   assets/            → Global CSS entry + design tokens/base styles
   core/              → App orchestration, router, global state store, shared utils
-  components/        → Shared Reusable UI Components
-  features/          → Vertical Domain Slices (Auth, Feed, Post, Activity, Shell, Chat)
+  components/shared/ → Reserved for UI fragments shared across slices.
+                       Currently empty: every component still lives inside the
+                       feature slice that owns it.
+  features/          → Vertical Domain Slices (Auth, Feed, Post, Activity,
+                       Notification, Profile, Shell, Chat)
   tests/             → Unit and Integration Tests
 
 The frontend communicates with the backend via:
@@ -56,7 +60,6 @@ Located under:
 
 SPA/
 ├── assets/          → CSS entry point and global assets
-├── components/      → Reusable UI Fragments
 ├── core/            → App lifecycle, router, global state store, and utility modules
 ├── features/        → Vertical slices with route/shell renderers
 └── main.js          → Entrypoint and compatibility exports
@@ -78,16 +81,18 @@ Characteristics:
 
 Supported authentication methods:
 
--   Email / Password (primary, audited auth flow)
--   Google & GitHub OAuth helpers are retained in `internal/auth/` but are not part of the audited authentication flow
+-   Nickname **or** email, combined with a password. Both identifiers are
+    stored and looked up folded to lower case, so the address a user typed at
+    registration is the address that authenticates them.
 
 Authentication design:
 
 -   Cookie-based sessions
--   HttpOnly cookies
--   One session per user
+-   `HttpOnly` cookies, `SameSite=Lax`, and `Secure` whenever `FRONTEND_URL`
+    is an https origin
+-   One session per user (a new login invalidates the previous one)
 -   Server-side session validation
--   OAuth callback flow integrated in handlers
+-   Deactivated accounts (`is_active = 0`) cannot start a session
 
 ------------------------------------------------------------------------
 
@@ -156,18 +161,54 @@ Architecture:
 Frontend (SPA feature slice `SPA/features/notification/`, mounted in the
 persistent authenticated shell):
 
--   5s polling lifecycle started after authenticated boot/login and
-    stopped on logout or `401` (no duplicate intervals; survives
-    client-side route changes)
+-   push-driven: `internal/db` announces every notification row it creates
+    through a delivery hook, `cmd/backend` wires that hook to
+    `ws.Hub.NotifyNotification`, and the SPA refetches when the resulting
+    `notification.new` frame arrives on the socket it already holds open
+-   a 60s interval remains as a safety net (covering a row created while
+    the socket was down) and is skipped entirely while the tab is hidden;
+    returning to a visible tab refreshes immediately
+-   lifecycle started after authenticated boot/login and stopped on logout
+    or `401` (no duplicate intervals; survives client-side route changes)
 -   unread badge counter and dropdown panel
 -   mark-one-read / mark-all-read with optimistic update reconciled by
-    the next poll
+    the next refresh
 -   click → mark-read → SPA-router navigation to
     `/posts/{id}?highlight={comment_id|last}` (no full page reload),
     with comment deep-link highlighting on the post detail view
 
 > Toast and sound feedback from the legacy notification UI are not part
 > of the SPA notification slice (out of scope for the B06 migration).
+
+------------------------------------------------------------------------
+
+## 7b. Private Messaging (Chat)
+
+The chat lives in `SPA/features/chat/` as two slices sharing one
+shell-owned WebSocket:
+
+-   **Roster** (`chat.roster.*`) — every other user, ordered by last
+    message and then alphabetically, with live presence and an unread
+    tally per row plus a roster-wide total beside the panel heading. The
+    tally is client-owned session state: a `dm.message` frame counts as
+    unread when it ARRIVED (the backend echoes our own sends back through
+    the same frame) and its thread is not the one on screen. Opening the
+    thread clears it; closing it with the back arrow
+    (`chat:conversation-closed`) makes later messages count again.
+-   **Conversation** (`chat.conversation.*`) — the open thread: last 10
+    messages, throttled scroll-up paging on `before_id`, live presence on
+    the header and composer, and image attachments.
+
+Transport (`core/realtime/chat-socket.js`):
+
+-   inbound frames are republished as DOM `CustomEvent`s so no slice holds
+    a socket reference
+-   a dropped connection reconnects with exponential backoff (1s doubling
+    to a 30s cap), resetting once a connection opens; `close()` is treated
+    as deliberate and stops retrying
+-   an outbound composer submission reports whether the frame actually
+    left the client, so a failed send keeps the user's typed text instead
+    of discarding it
 
 ------------------------------------------------------------------------
 
@@ -228,7 +269,6 @@ Core tables:
 -   reactions
 -   notifications
 -   private_messages
--   oauth_users
 
 Constraints:
 
@@ -236,6 +276,8 @@ Constraints:
 -   Foreign keys enforced
 -   Cascading rules defined
 -   Draft ownership enforced
+-   Emails are unique case-insensitively (`ux_users_email_nocase`, added by
+    `Migrate`)
 
 ------------------------------------------------------------------------
 

@@ -135,12 +135,18 @@ func insertUser(
 	age int,
 	gender string,
 ) (int64, error) {
+	// Both identifiers are stored lower-cased because both are looked up
+	// lower-cased at login (fetchUserForLogin). Storing the email verbatim while
+	// querying it folded meant an address registered as "Alice@Example.com"
+	// could never authenticate, and let the same address register twice — the
+	// UNIQUE constraint on users.email is case-sensitive.
 	formattedUsername := strings.ToLower(username)
+	formattedEmail := strings.ToLower(email)
 	result, err := db.ExecContext(ctx,
 		`INSERT INTO users (username, email, password_hash, first_name, last_name, age, gender)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		formattedUsername,
-		email,
+		formattedEmail,
 		passwordHash,
 		firstName,
 		lastName,

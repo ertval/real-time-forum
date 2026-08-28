@@ -4,10 +4,50 @@ package db
 import (
 	"context"
 	"database/sql"
+	"sync"
 	"time"
 )
 
 const notificationTimeout = 2 * time.Second
+
+/* =========================================================
+   DELIVERY HOOK
+========================================================= */
+
+// notificationHook is invoked with the recipient's user id whenever a
+// notification row is successfully created. It exists so the SPA can be told
+// "you have something new" over the WebSocket that is already open, instead of
+// polling GET /notifications on a timer.
+//
+// It is a package-level hook rather than a parameter because internal/db is a
+// set of free functions and threading a transport through CreateComment and
+// ToggleReaction would push knowledge of the hub down into the persistence
+// layer. cmd/backend wires it to ws.Hub.NotifyNotification at startup; it stays
+// nil in tests, where the call is a no-op.
+var (
+	notificationHookMu sync.RWMutex
+	notificationHook   func(recipientID int64)
+)
+
+// SetNotificationHook registers the delivery hook. Pass nil to clear it.
+func SetNotificationHook(hook func(recipientID int64)) {
+	notificationHookMu.Lock()
+	defer notificationHookMu.Unlock()
+	notificationHook = hook
+}
+
+// fireNotificationHook notifies the registered hook, if any. Callers must only
+// invoke it once the write is durable — after COMMIT for transactional paths —
+// so a rolled-back insert can never announce itself.
+func fireNotificationHook(recipientID int64) {
+	notificationHookMu.RLock()
+	hook := notificationHook
+	notificationHookMu.RUnlock()
+
+	if hook != nil {
+		hook(recipientID)
+	}
+}
 
 type Notification struct {
 	ID             int64  `json:"id"`
@@ -61,15 +101,24 @@ func InsertNotification(
 		ON CONFLICT DO NOTHING
 	`
 
-	_, err := db.ExecContext(ctx, query,
+	result, err := db.ExecContext(ctx, query,
 		recipientID,
 		actorID,
 		notificationType,
 		postID,
 		finalCommentID,
 	)
+	if err != nil {
+		return err
+	}
 
-	return err
+	// ON CONFLICT DO NOTHING means a duplicate is a no-op, not a new
+	// notification — only announce a row that was actually inserted.
+	if affected, affErr := result.RowsAffected(); affErr == nil && affected > 0 {
+		fireNotificationHook(recipientID)
+	}
+
+	return nil
 }
 
 /* =========================================================
@@ -77,6 +126,11 @@ func InsertNotification(
    — ALWAYS INSERT NEW, NEVER CONFLICT
 ========================================================= */
 
+// handleReactionNotificationTx inserts the like/dislike notification inside the
+// caller's transaction. It returns the recipient id when a row was actually
+// created and 0 otherwise, so the caller can announce the notification AFTER
+// its COMMIT — announcing from inside the transaction could tell a client about
+// a row that then rolls back.
 func handleReactionNotificationTx(
 	ctx context.Context,
 	tx *sql.Tx,
@@ -85,10 +139,10 @@ func handleReactionNotificationTx(
 	objectID int64,
 	newValue int,
 	targetType string,
-) error {
+) (int64, error) {
 
 	if ownerID == userID {
-		return nil
+		return 0, nil
 	}
 
 	var notificationType string
@@ -114,7 +168,7 @@ func handleReactionNotificationTx(
 		}
 
 	default:
-		return nil
+		return 0, nil
 	}
 
 	query := `
@@ -124,7 +178,7 @@ func handleReactionNotificationTx(
 		ON CONFLICT DO NOTHING
 	`
 
-	_, err := tx.ExecContext(
+	result, err := tx.ExecContext(
 		ctx,
 		query,
 		ownerID,
@@ -133,6 +187,14 @@ func handleReactionNotificationTx(
 		postID,
 		commentID,
 	)
+	if err != nil {
+		return 0, err
+	}
 
-	return err
+	affected, err := result.RowsAffected()
+	if err != nil || affected == 0 {
+		return 0, nil
+	}
+
+	return ownerID, nil
 }

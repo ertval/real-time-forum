@@ -26,6 +26,51 @@ describe('docs reflect implemented reality (#65)', () => {
 	});
 });
 
+// The audit dry run found architecture.md describing code that had been
+// deleted: OAuth helpers in `internal/auth/`, and `web/templates/`. Neither
+// directory exists. These pin the corrected text so the claims cannot creep
+// back in, and check the code side rather than trusting the prose.
+describe('architecture.md describes code that exists', () => {
+	test('no OAuth claim survives — the package and the schema table are gone', () => {
+		const arch = readDoc('architecture.md');
+		expect(arch).not.toContain('internal/auth/');
+		expect(arch.toLowerCase()).not.toContain('oauth');
+
+		// The dead `oauth_users` table went with it.
+		const schema = readDoc('internal/db/forum_schema.sql');
+		expect(schema.toLowerCase()).not.toContain('oauth');
+	});
+
+	test('the deleted legacy template directory is not documented', () => {
+		expect(readDoc('architecture.md')).not.toContain('web/templates');
+	});
+
+	test('the notification section describes push, not the old 5s poll', () => {
+		const arch = readDoc('architecture.md');
+		expect(arch).not.toContain('5s polling lifecycle');
+		expect(arch).toContain('notification.new');
+
+		// And the code agrees: the interval is a safety net, not the delivery path.
+		const page = readDoc('SPA/features/notification/notification.page.js');
+		expect(page).toContain('const POLL_INTERVAL_MS = 60000;');
+		expect(page).toContain('WS_EVENTS.NOTIFICATION');
+	});
+
+	test('the documented socket reconnect is backed by real code', () => {
+		expect(readDoc('architecture.md')).toContain('exponential backoff');
+
+		const socket = readDoc('SPA/core/realtime/chat-socket.js');
+		expect(socket).toContain('scheduleReconnect');
+		expect(socket).toContain('RECONNECT_MAX_MS');
+		// The old "reconnect is out of scope" note must not outlive the feature.
+		expect(socket).not.toContain('intentionally out of\n// scope for D04');
+	});
+
+	test('the README no longer advertises unfinished waves', () => {
+		expect(readDoc('README.md')).not.toContain('Active Development (Wave 3)');
+	});
+});
+
 // Issue #76: `core/state/` was `.gitkeep`-only while the README advertised
 // "Proxy-driven state", so #65 had settled the contradiction by deleting the
 // claim from SDS § 7.0. The layer now exists, so these assertions pin the claim

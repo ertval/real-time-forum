@@ -61,8 +61,9 @@ func ToggleReaction(
 	}
 
 	// Do NOT send notification if reaction was removed (newValue = 0)
+	var notifiedUserID int64
 	if newValue != 0 {
-		_ = handleReactionNotificationTx(
+		notifiedUserID, _ = handleReactionNotificationTx(
 			ctx,
 			tx,
 			ownerID,
@@ -75,6 +76,12 @@ func ToggleReaction(
 
 	if err := tx.Commit(); err != nil {
 		return 0, err
+	}
+
+	// Announce only once the insert is durable, so a rolled-back transaction
+	// can never push a notification the recipient will not find.
+	if notifiedUserID != 0 {
+		fireNotificationHook(notifiedUserID)
 	}
 
 	return newValue, nil

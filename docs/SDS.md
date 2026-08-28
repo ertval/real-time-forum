@@ -21,7 +21,8 @@ The current codebase is a Go application with:
 - SQLite persistence
 - session-cookie authentication
 - REST endpoints for posts, comments, reactions, drafts, notifications, and activity
-- polling-based notifications
+- WebSocket-pushed notifications, with a slow interval retained only as a
+  safety net for rows created while the socket was down
 
 The current implementation has advanced significantly toward the target state. Remaining gaps include:
 
@@ -558,7 +559,10 @@ On application load:
 - ensure existing users remain valid after migration
 - if existing rows need default values for new profile fields, migrate safely and require completion at next profile-edit or through a one-time data policy decided during implementation
 - retain existing tables for drafts, reactions, notifications, and activity
-- OAuth tables may remain temporarily in schema even if the product no longer exposes OAuth
+- the unused `oauth_users` table has been dropped from the schema; databases
+  written before that keep the orphaned table, which nothing reads
+- emails are stored folded to lower case, and `Migrate` folds legacy rows so an
+  address registered with capitals can still authenticate
 
 ## 9. Implementation Constraints
 
