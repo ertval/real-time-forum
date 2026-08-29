@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"strings"
 )
 
@@ -117,6 +118,12 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 		return err
 	}
 
+	// Fold legacy mixed-case emails and add the case-insensitive uniqueness
+	// guard that the plain UNIQUE constraint cannot provide.
+	if err := migrateEmailCaseFolding(ctx, tx); err != nil {
+		return err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return WrapError("commit migration tx", err)
 	}
@@ -188,6 +195,87 @@ func migratePrivateMessagesBodyCheck(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// migrateEmailCaseFolding brings legacy rows in line with the lower-cased email
+// that insertUser now writes, and adds a case-insensitive uniqueness guard.
+//
+// Two problems existed before: registration stored the address exactly as typed
+// while login folded it to lower case, so "Alice@Example.com" could never
+// authenticate by email; and the UNIQUE constraint on users.email is
+// case-sensitive, so the same address could register twice.
+//
+// Rows whose folded form is already taken by a DIFFERENT row are left alone —
+// folding them would violate the existing UNIQUE constraint and abort the boot.
+// Those addresses are reported so an operator can merge them by hand; the
+// application itself is already correct for every new registration.
+func migrateEmailCaseFolding(ctx context.Context, tx *sql.Tx) error {
+	cols, err := tableColumns(ctx, tx, "users")
+	if err != nil {
+		return WrapError("introspect users for email folding", err)
+	}
+	// Partial-schema fixture: nothing to fold.
+	if len(cols) == 0 {
+		return nil
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE users
+		SET email = LOWER(email)
+		WHERE email <> LOWER(email)
+		  AND NOT EXISTS (
+			SELECT 1 FROM users other
+			WHERE other.id <> users.id
+			  AND LOWER(other.email) = LOWER(users.email)
+		  )
+	`); err != nil {
+		return WrapError("fold user emails to lower case", err)
+	}
+
+	// The guard is best-effort: a database still carrying two rows for the same
+	// address cannot have it. Creating the index is defence in depth — the real
+	// fix is insertUser writing a folded address — so a collision is reported
+	// rather than allowed to block startup.
+	if _, err := tx.ExecContext(ctx,
+		`CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email_nocase ON users(LOWER(email))`,
+	); err != nil {
+		dupes, listErr := duplicateFoldedEmails(ctx, tx)
+		if listErr != nil {
+			log.Printf("[MIGRATE] case-insensitive email index not created: %v", err)
+			return nil
+		}
+		log.Printf(
+			"[MIGRATE] case-insensitive email index not created — these addresses exist more than once and must be merged by hand: %s",
+			strings.Join(dupes, ", "),
+		)
+	}
+
+	return nil
+}
+
+// duplicateFoldedEmails lists the addresses held by more than one user row once
+// case is ignored. Used only to make the skipped-index warning actionable.
+func duplicateFoldedEmails(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT LOWER(email) FROM users
+		GROUP BY LOWER(email)
+		HAVING COUNT(*) > 1
+		ORDER BY LOWER(email)
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		out = append(out, email)
+	}
+	return out, rows.Err()
 }
 
 // tableColumns returns the set of columns present on a table via

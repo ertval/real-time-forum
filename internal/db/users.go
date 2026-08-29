@@ -105,6 +105,14 @@ func LoginUser(
 		return User{}, ErrInvalidCredentials
 	}
 
+	// A deactivated account must not be able to start a session. The flag was
+	// selected by fetchUserForLogin but never acted on, so is_active = 0 was
+	// decorative. Reported as invalid credentials so the response does not
+	// disclose that the account exists.
+	if !user.IsActive {
+		return User{}, ErrInvalidCredentials
+	}
+
 	return user, nil
 }
 

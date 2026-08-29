@@ -1,5 +1,6 @@
 // SPA/features/notification/notification.page.js
 
+import { WS_EVENTS } from '../../core/realtime/chat-socket.js';
 import {
 	loadNotifications,
 	markAllNotificationsRead,
@@ -12,7 +13,19 @@ import {
 } from './notification.views.js';
 
 const NOTIFICATION_BOUND_ATTR = 'data-notification-bound';
-const POLL_INTERVAL_MS = 5000;
+
+// The centre used to poll every 5 seconds, which meant an idle page with an
+// idle WebSocket already open still issued twelve requests a minute to be told
+// nothing had happened. The backend now pushes a `notification.new` frame down
+// that socket when a row is created, so a refresh happens when there is
+// something to refresh for.
+//
+// The interval survives as a safety net, not as the delivery mechanism: it
+// covers a notification created while the socket was down, and reconciles the
+// optimistic mark-as-read updates. It is also skipped entirely while the tab is
+// hidden — a backgrounded tab has nobody to show a badge to, and it refreshes
+// on the way back to visible.
+const POLL_INTERVAL_MS = 60000;
 
 // Resolve a notification's deep-link destination, preserving legacy semantics:
 //   comment           -> highlight the newest comment ("last")
@@ -251,8 +264,11 @@ export function createNotificationCenter(options = {}) {
 	let pollHandle = null;
 	let controller = null;
 	let boundRoot = null;
+	let live = false;
 
 	const stop = () => {
+		live = false;
+
 		if (pollHandle !== null) {
 			clearIntervalRef(pollHandle);
 			pollHandle = null;
@@ -315,11 +331,33 @@ export function createNotificationCenter(options = {}) {
 		return active.refresh();
 	};
 
+	// A push frame or a return to visibility only refreshes while the centre is
+	// running, so a stray event after logout cannot resurrect the badge.
+	const refreshIfLive = () => {
+		if (!live) {
+			return;
+		}
+		void refresh();
+	};
+
+	// Bound once for the lifetime of the app, not per start(), because a
+	// logout -> login cycle calls start() again and per-start listeners would
+	// accumulate. `live` is what gates them.
+	if (typeof documentRef.addEventListener === 'function') {
+		documentRef.addEventListener(WS_EVENTS.NOTIFICATION, refreshIfLive);
+		documentRef.addEventListener('visibilitychange', () => {
+			if (documentRef.hidden !== true) {
+				refreshIfLive();
+			}
+		});
+	}
+
 	const start = () => {
 		if (!ensureMounted()) {
 			return;
 		}
 
+		live = true;
 		void refresh();
 
 		if (pollHandle !== null) {
@@ -327,6 +365,11 @@ export function createNotificationCenter(options = {}) {
 		}
 
 		pollHandle = setIntervalRef(() => {
+			// A hidden tab has nobody to show the badge to; it refreshes on the
+			// visibilitychange back to visible instead.
+			if (documentRef.hidden === true) {
+				return;
+			}
 			void refresh();
 		}, POLL_INTERVAL_MS);
 	};

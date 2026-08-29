@@ -60,6 +60,11 @@ func Start() {
 	-----------------------------*/
 	hub := ws.NewHub()
 
+	// Push notifications down the socket the client already has open, so the
+	// SPA does not have to poll GET /notifications every few seconds to find
+	// out that nothing has happened.
+	db.SetNotificationHook(hub.NotifyNotification)
+
 	/* ----------------------------
 	   HTTP server
 	-----------------------------*/

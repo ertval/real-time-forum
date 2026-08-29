@@ -6,7 +6,6 @@ DELETE FROM reactions;
 DELETE FROM comments;
 DELETE FROM post_categories;
 DELETE FROM posts;
-DELETE FROM oauth_users;
 DELETE FROM users;
 
 DELETE FROM sqlite_sequence
@@ -16,6 +15,5 @@ WHERE name IN (
   'reactions',
   'comments',
   'posts',
-  'oauth_users',
   'users'
 );

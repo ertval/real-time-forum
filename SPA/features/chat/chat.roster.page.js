@@ -6,19 +6,23 @@ import {
 	subscribePresence,
 } from '../../core/state/presence.js';
 import { ensureCurrentUserId, getCurrentUserId } from '../../core/state/session.js';
+import { CONVERSATION_CLOSED_EVENT } from './chat.conversation.page.js';
 import { fetchRoster } from './chat.roster.api.js';
 import {
+	clearUnread,
 	hasEntry,
 	moveToTopForMessage,
+	preserveUnread,
 	previewForMessage,
 	withPresence,
 } from './chat.roster.logic.js';
-import { renderRosterList } from './chat.roster.views.js';
+import { renderRosterList, renderRosterUnreadBadge } from './chat.roster.views.js';
 
 const ROSTER_BOUND_ATTR = 'data-roster-bound';
 const ROSTER_ROOT_SELECTOR = '[data-chat-roster]';
 const ROSTER_LIST_ID = 'roster-list';
 const ROW_SELECTOR = '[data-roster-user-id]';
+const UNREAD_SLOT_SELECTOR = '[data-roster-unread-slot]';
 
 // A user who registered after this roster was fetched has no row, so presence
 // and dm frames about them would otherwise be dropped on the floor (issue #50).
@@ -91,7 +95,12 @@ export function initChatRoster(options = {}) {
 
 	// Rows and their ordering are owned here; is_online is NOT — that is
 	// projected from the presence store at render time (issue #76).
-	const state = { entries: [], selectedUserId: 0 };
+	//
+	// `openUserId` is the conversation actually on screen, which is not the same
+	// as `selectedUserId`: closing the thread with the back arrow leaves the row
+	// selected but stops it being read, so a message arriving afterwards must
+	// still count as unread.
+	const state = { entries: [], selectedUserId: 0, openUserId: 0 };
 
 	// Presence frames name user ids, not roster rows. Ids we have already tried
 	// (and failed) to resolve stay suppressed so a viewer's own id — which is
@@ -114,6 +123,11 @@ export function initChatRoster(options = {}) {
 	}
 
 	function renderRoster() {
+		const unreadSlot = rosterRoot.querySelector?.(UNREAD_SLOT_SELECTOR);
+		if (unreadSlot) {
+			unreadSlot.innerHTML = renderRosterUnreadBadge(state.entries);
+		}
+
 		const listMount = rosterRoot.querySelector?.(`#${ROSTER_LIST_ID}`);
 		if (!listMount) {
 			return;
@@ -128,7 +142,9 @@ export function initChatRoster(options = {}) {
 			// A failed or empty refetch must not wipe the rows already on screen.
 			return;
 		}
-		state.entries = entries;
+		// Server rows carry no unread state, so a refetch triggered by an
+		// unrelated stranger appearing would otherwise mark everything read.
+		state.entries = preserveUnread(entries, state.entries);
 		seedPresenceFromRoster(entries);
 		// Anyone the refetch actually admitted becomes eligible again; ids still
 		// missing stay suppressed so they cannot re-trigger the debounce.
@@ -178,6 +194,15 @@ export function initChatRoster(options = {}) {
 		clearSelection(rosterRoot);
 		markSelected(row);
 		state.selectedUserId = emitSelection(row);
+		state.openUserId = state.selectedUserId;
+
+		// Opening the thread reads it. Only repaint when something was actually
+		// waiting, so a plain selection does not rebuild every row.
+		const cleared = clearUnread(state.entries, state.openUserId);
+		if (cleared !== state.entries) {
+			state.entries = cleared;
+			renderRoster();
+		}
 	}
 
 	rosterRoot.addEventListener('click', (event) => {
@@ -230,9 +255,26 @@ export function initChatRoster(options = {}) {
 				// A DM from someone who is not in the roster yet is the other way
 				// a new user can appear (issue #50).
 				admitUnknownUser(otherUserId);
-				state.entries = moveToTopForMessage(state.entries, otherUserId, previewForMessage(message));
+
+				// Unread means: it arrived (the backend echoes our own sends back
+				// through the same frame) AND its thread is not the one on screen.
+				const isIncoming = senderId !== me;
+				const isUnread = isIncoming && otherUserId !== state.openUserId;
+
+				state.entries = moveToTopForMessage(
+					state.entries,
+					otherUserId,
+					previewForMessage(message),
+					isUnread,
+				);
 				renderRoster();
 			});
+		});
+
+		// Closing the thread with the back arrow leaves the row selected but no
+		// longer being read, so later messages have to count as unread again.
+		documentRef.addEventListener(CONVERSATION_CLOSED_EVENT, () => {
+			state.openUserId = 0;
 		});
 	}
 

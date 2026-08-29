@@ -41,6 +41,11 @@ const SPLIT_LAYOUT_QUERY = '(min-width: 861px)';
 // view decoupled from the transport.
 export const SEND_MESSAGE_EVENT = 'chat:send-message';
 
+// Published when the open thread is minimised back to the roster. The roster
+// listens so it knows the conversation is no longer being read and can start
+// counting arriving messages as unread again.
+export const CONVERSATION_CLOSED_EVENT = 'chat:conversation-closed';
+
 // Trigger an older-history load once the viewport is within this many pixels
 // of the top, and rate-limit scroll handling to avoid burst requests.
 const SCROLL_LOAD_THRESHOLD_PX = 80;
@@ -127,6 +132,10 @@ export function initChatConversation(options = {}) {
 		state.isOnline = false;
 		revokeAttachmentPreview();
 		showRosterPanel();
+
+		if (typeof CustomEvent === 'function') {
+			documentRef.dispatchEvent?.(new CustomEvent(CONVERSATION_CLOSED_EVENT, { bubbles: true }));
+		}
 	}
 
 	// The signed-in user id (needed to style own vs incoming messages) now comes
@@ -376,7 +385,10 @@ export function initChatConversation(options = {}) {
 			return;
 		}
 
-		const detail = { recipientId, body };
+		// `accepted` is filled in by the shell's synchronous listener, which owns
+		// the socket. Clearing the composer before knowing the frame went out
+		// used to destroy what the user had typed whenever the send failed.
+		const detail = { recipientId, body, accepted: false };
 		if (file) {
 			const imageUrl = await uploadComposerImage(composer, recipientId, file);
 			if (!imageUrl) {
@@ -387,6 +399,12 @@ export function initChatConversation(options = {}) {
 		}
 
 		documentRef.dispatchEvent?.(new CustomEvent(SEND_MESSAGE_EVENT, { detail, bubbles: true }));
+
+		if (detail.accepted === false) {
+			// The shell already surfaced why. Leave the text and the attachment
+			// exactly where they are so the message can be retried.
+			return;
+		}
 
 		if (input) {
 			input.value = '';

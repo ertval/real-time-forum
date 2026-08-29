@@ -343,6 +343,51 @@ test.describe('Chat E2E (two contexts)', () => {
 		}
 	});
 
+	// Audit Q16: "did the other user receive a notification?" The recipient here
+	// is deliberately NOT reading the thread — that is the case the audit tests,
+	// and the case that used to produce no visible signal at all.
+	test('D04-E2E-09: a DM to a closed thread raises an unread badge', async ({ browser }) => {
+		const alice = await newUser(browser, 'unra');
+		const bob = await newUser(browser, 'unrb');
+
+		try {
+			await alice.page.reload();
+
+			// Bob stays on the feed with no conversation open.
+			await expect(bob.page.locator('[data-roster-unread-total]')).toHaveCount(0);
+
+			await openConversationWith(alice.page, bob.credentials.username);
+			await sendMessage(alice.page, 'you have mail');
+
+			// Bob never reloads and never opens the thread.
+			const aliceRow = rosterRow(bob.page, alice.credentials.username);
+			await expect(aliceRow.locator('[data-roster-unread]')).toHaveText('1', { timeout: 15000 });
+			await expect(aliceRow).toHaveClass(/chat-roster__item--unread/);
+
+			// The roster-wide tally is what makes it visible when the row itself
+			// is scrolled out of view.
+			await expect(bob.page.locator('[data-roster-unread-total]')).toHaveText('1');
+
+			await sendMessage(alice.page, 'and another');
+			await expect(bob.page.locator('[data-roster-unread-total]')).toHaveText('2', {
+				timeout: 15000,
+			});
+
+			// Opening the thread reads it.
+			await openConversationWith(bob.page, alice.credentials.username);
+			await expect(bob.page.locator('[data-roster-unread-total]')).toHaveCount(0);
+			await expect(aliceRow.locator('[data-roster-unread]')).toHaveCount(0);
+
+			// A message arriving in the thread Bob is reading is not news.
+			await sendMessage(alice.page, 'read live');
+			await expect(messageBodies(bob.page).last()).toHaveText('read live', { timeout: 15000 });
+			await expect(bob.page.locator('[data-roster-unread-total]')).toHaveCount(0);
+		} finally {
+			await alice.context.close();
+			await bob.context.close();
+		}
+	});
+
 	test('D04-E2E-05: history pages in on scroll, throttled', async ({ browser }) => {
 		test.slow();
 

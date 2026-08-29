@@ -133,9 +133,26 @@ function createDocumentRef(activeRoot) {
 		},
 		dispatchEvent(event) {
 			this.dispatched.push(event);
+			// A real document runs its listeners synchronously during dispatch.
+			// The composer depends on that: the app shell's send listener flips
+			// `detail.accepted` before the composer decides whether it is safe to
+			// clear what the user typed.
+			for (const handler of listeners.get(event?.type) ?? []) {
+				handler(event);
+			}
 			return true;
 		},
 	};
+}
+
+// Stands in for the app shell's SEND_MESSAGE_EVENT listener, which owns the
+// socket and reports whether the frame actually left the client.
+function acceptSends(documentRef, accepted = true) {
+	documentRef.addEventListener(SEND_MESSAGE_EVENT, (event) => {
+		if (event?.detail) {
+			event.detail.accepted = accepted;
+		}
+	});
 }
 
 function makeFetch({ meId = 1, messages = [] } = {}) {
@@ -159,6 +176,7 @@ describe('conversation composer submit (D04)', () => {
 		const fetchRef = makeFetch({ meId: 1 });
 
 		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		acceptSends(documentRef);
 		await selectUser(documentRef, 2);
 
 		const input = { value: '  hello there  ' };
@@ -174,8 +192,34 @@ describe('conversation composer submit (D04)', () => {
 		expect(preventDefault).toHaveBeenCalledTimes(1);
 		const sendEvents = documentRef.dispatched.filter((e) => e.type === SEND_MESSAGE_EVENT);
 		expect(sendEvents).toHaveLength(1);
-		expect(sendEvents[0].detail).toEqual({ recipientId: 2, body: 'hello there' });
+		expect(sendEvents[0].detail).toEqual({ recipientId: 2, body: 'hello there', accepted: true });
 		expect(input.value).toBe('');
+	});
+
+	// The composer used to clear itself the instant it dispatched, before
+	// anything knew whether the frame had left the client. A closed socket
+	// therefore destroyed what the user had typed and left them nothing to
+	// retry with.
+	test('a rejected send keeps the typed message so it can be retried', async () => {
+		const activeRoot = createActiveRoot();
+		const documentRef = createDocumentRef(activeRoot);
+		const fetchRef = makeFetch({ meId: 1 });
+
+		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		acceptSends(documentRef, false);
+		await selectUser(documentRef, 2);
+
+		const input = { value: 'this must survive' };
+		const composer = {
+			querySelector: (sel) => (sel === '[data-conversation-input]' ? input : null),
+		};
+		activeRoot.dispatch('submit', {
+			target: { closest: (sel) => (sel === '[data-conversation-composer]' ? composer : null) },
+			preventDefault: vi.fn(),
+		});
+
+		expect(documentRef.dispatched.filter((e) => e.type === SEND_MESSAGE_EVENT)).toHaveLength(1);
+		expect(input.value).toBe('this must survive');
 	});
 
 	test('submit with an empty body does not dispatch and leaves nothing sent', async () => {
@@ -242,6 +286,7 @@ describe('conversation composer image attachment (D08)', () => {
 		const fetchRef = makeImageFetch({ meId: 1 });
 
 		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		acceptSends(documentRef);
 		await selectUser(documentRef, 2);
 
 		const input = { value: 'look at this' };
@@ -264,6 +309,7 @@ describe('conversation composer image attachment (D08)', () => {
 			recipientId: 2,
 			body: 'look at this',
 			imageUrl: '/static/uploads/dm/p.png',
+			accepted: true,
 		});
 		expect(input.value).toBe('');
 	});
@@ -298,6 +344,7 @@ describe('conversation composer image attachment (D08)', () => {
 		const fetchRef = makeImageFetch({ meId: 1 });
 
 		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		acceptSends(documentRef);
 		await selectUser(documentRef, 2);
 
 		const input = { value: '   ' };
@@ -320,6 +367,7 @@ describe('conversation composer image attachment (D08)', () => {
 			recipientId: 2,
 			body: '',
 			imageUrl: '/static/uploads/dm/p.png',
+			accepted: true,
 		});
 		expect(input.value).toBe('');
 	});

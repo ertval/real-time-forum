@@ -167,6 +167,22 @@ func (h *Hub) SendToUser(userID int64, data []byte) error {
 	return nil
 }
 
+// NotifyNotification tells one user that a notification row was created for
+// them, so the SPA can refetch on demand instead of polling on a timer. The
+// frame deliberately carries no payload: the notification list is authoritative
+// and is fetched over REST, so duplicating its contents on the wire would give
+// the client two sources of truth to reconcile.
+//
+// Delivery is best-effort — a recipient who is offline (or whose buffer is
+// full) simply picks the notification up from the list on their next load.
+func (h *Hub) NotifyNotification(userID int64) {
+	data, err := json.Marshal(WSMessage{Type: "notification.new"})
+	if err != nil {
+		return
+	}
+	_ = h.SendToUser(userID, data)
+}
+
 // SendSnapshotToClient enqueues a presence.snapshot to a single client.
 // Call this immediately after Add so the connecting client learns who is online.
 // Using the Client directly (rather than a userID) ensures only the new

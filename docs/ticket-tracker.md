@@ -153,7 +153,8 @@ Completing **Waves 1–3** (tickets 1–25) delivers a fully functioning real-ti
 - ✅ Message format with date and username
 - ✅ Last 10 messages loaded initially
 - ✅ Scroll-up pagination with throttle/debounce
-- ✅ Real-time notification of new messages
+- ✅ Real-time notification of new messages (unread badge per roster row plus a
+  roster-wide total, so an arriving DM is visible without the thread open)
 
 ## Recent Completion Notes
 

@@ -11,6 +11,8 @@
 --   post_categories  → M:N relation posts ↔ categories
 --   reactions        → likes/dislikes on posts or comments
 --   sessions         → login tracking with expiration
+--   notifications    → post/comment activity aimed at a user
+--   private_messages → direct messages between two users
 --
 -- Notes:
 --   - All timestamps use UTC via strftime('%Y-%m-%dT%H:%M:%SZ','now')
@@ -35,23 +37,6 @@ CREATE TABLE IF NOT EXISTS users (
   session_version  INTEGER NOT NULL DEFAULT 0,
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-);
-
--- ===============================================================
--- OAUTH USERS (Google, Github, etc)
--- ===============================================================
--- Linked to the main users table through user_id.
--- OAuth users do NOT require password_hash.
--- ===============================================================
-
-CREATE TABLE IF NOT EXISTS oauth_users (
-  id                INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id           INTEGER NOT NULL,
-  provider          TEXT NOT NULL,                -- "google", "github"
-  provider_user_id  TEXT NOT NULL,                -- Google 'sub', Github id
-  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
-  UNIQUE(provider, provider_user_id),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- ===============================================================
@@ -219,6 +204,13 @@ CREATE INDEX IF NOT EXISTS idx_reactions_comment
 CREATE INDEX IF NOT EXISTS idx_notifications_recipient
   ON notifications(recipient_id);
 
+-- Users
+-- NOTE: the case-insensitive email guard (ux_users_email_nocase) is created by
+-- Migrate, not here. Emails are stored folded to lower case, but a database
+-- written by an older revision may still hold two rows for one address, and a
+-- CREATE UNIQUE INDEX that fails here would abort startup. Migrate folds what
+-- it safely can and reports the rest instead.
+
 -- Sessions
 CREATE UNIQUE INDEX IF NOT EXISTS ux_session_single_active
   ON sessions(user_id)
@@ -229,9 +221,6 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user
 
 CREATE INDEX IF NOT EXISTS idx_sessions_expires
   ON sessions(expires_at);
-
-CREATE INDEX IF NOT EXISTS idx_oauth_user_id
-ON oauth_users(user_id);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_unread
   ON notifications(recipient_id, is_read);
