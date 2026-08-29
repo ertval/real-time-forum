@@ -442,4 +442,127 @@ test.describe('Chat E2E (two contexts)', () => {
 			await bob.context.close();
 		}
 	});
+
+	test('D04-E2E-10: post creation and comment flow through browser UI', async ({ browser }) => {
+		const user = await newUser(browser, 'author');
+
+		try {
+			// Navigate to create post page via link or direct URL
+			await user.page.goto('/create-post');
+			await expect(user.page.locator('[data-screen="create-post"]')).toBeVisible();
+
+			const postTitle = `E2E Test Thread ${Date.now()}`;
+			const postBody = 'This is a test post body submitted through the UI form.';
+
+			await user.page.fill('#title', postTitle);
+			await user.page.fill('#body', postBody);
+
+			// Check first category checkbox
+			const categoryCheckbox = user.page
+				.locator('#categoryCheckboxes input[type="checkbox"]')
+				.first();
+			await expect(categoryCheckbox).toBeVisible();
+			await categoryCheckbox.check();
+
+			// Submit post using the Publish button
+			await user.page.click('#create-post-form button[value="publish"]');
+
+			// Redirects to post detail
+			await expect(user.page.locator('[data-screen="post-detail"]')).toBeVisible();
+			await expect(user.page.locator('.post-detail-title')).toHaveText(postTitle);
+
+			// Add a comment through the form
+			const commentBody = 'This is an E2E test comment on post detail.';
+			await user.page.fill('#comment-form textarea[name="body"]', commentBody);
+			await user.page.click('#comment-form button[type="submit"]');
+
+			// Verify comment appears in detail view
+			await expect(user.page.locator('.comment-body', { hasText: commentBody })).toBeVisible();
+
+			// Navigate back to feed and verify post is listed on feed
+			await user.page.goto('/');
+			await expect(user.page.locator('[data-screen="feed"]')).toBeVisible();
+			const postCard = user.page.locator(`article:has-text("${postTitle}")`).first();
+			await expect(postCard).toBeVisible();
+		} finally {
+			await user.context.close();
+		}
+	});
+
+	test('D04-E2E-11: invalid credentials rejection and login via email', async ({ browser }) => {
+		const credentials = createCredentials('auth_check');
+		const context = await browser.newContext();
+		const page = await context.newPage();
+
+		try {
+			// 1. Register user
+			await registerViaForm(page, credentials);
+
+			// 2. Log out
+			await page.click('[data-action="logout"]');
+			await expect.poll(() => new URL(page.url()).pathname).toBe('/login');
+
+			// 3. Try invalid login
+			await page.fill('#login-identifier', 'non_existent_user_xyz');
+			await page.fill('#login-password', 'wrong_password_123');
+			await page.click('#login-form button[type="submit"]');
+
+			// Stays on login page and displays error banner
+			await expect(page.locator('[data-auth-error]')).toBeVisible();
+			expect(new URL(page.url()).pathname).toBe('/login');
+
+			// 4. Log in using email combined with password
+			await page.fill('#login-identifier', credentials.email);
+			await page.fill('#login-password', credentials.password);
+			await page.click('#login-form button[type="submit"]');
+
+			// Enters the forum
+			await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+			await expect(page.locator('[data-chat-roster]')).toBeVisible();
+		} finally {
+			await context.close();
+		}
+	});
+
+	test('D04-E2E-12: sending image attachment in private message', async ({ browser }) => {
+		const alice = await newUser(browser, 'alice_img');
+		const bob = await newUser(browser, 'bob_img');
+
+		try {
+			await openConversationWith(alice.page, bob.credentials.username);
+			await openConversationWith(bob.page, alice.credentials.username);
+
+			// 1x1 transparent PNG base64
+			const tinyPngBuffer = Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+				'base64',
+			);
+
+			// Alice attaches an image in the chat composer
+			const fileInput = alice.page.locator('[data-conversation-image-input]');
+			await fileInput.setInputFiles({
+				name: 'dm-attachment.png',
+				mimeType: 'image/png',
+				buffer: tinyPngBuffer,
+			});
+
+			// Image preview appears
+			await expect(alice.page.locator('[data-conversation-image-preview]')).toBeVisible();
+
+			// Alice adds a text body and sends
+			await alice.page.fill('[data-conversation-input]', 'Look at this photo!');
+			await alice.page.click('[data-conversation-send]');
+
+			// Bob receives the message and image in real time
+			const bobIncoming = bob.page.locator('.chat-conversation__message--incoming').last();
+			await expect(bobIncoming).toBeVisible({ timeout: 15000 });
+			await expect(bobIncoming.locator('.chat-conversation__body')).toHaveText(
+				'Look at this photo!',
+			);
+			await expect(bobIncoming.locator('.chat-conversation__image')).toBeVisible();
+		} finally {
+			await alice.context.close();
+			await bob.context.close();
+		}
+	});
 });
