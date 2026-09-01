@@ -118,7 +118,7 @@ make verify-infra
 
 ### 🧪 Quality Control
 ```bash
-make test          # Run the full suite (Go + Vitest + Playwright)
+make test          # The full CI gate (build, lint, gofmt, vet, Go, Vitest, Playwright)
 make test-e2e      # Run only Playwright E2E tests
 make lint          # Execute Biome static analysis
 make format        # Standardize code formatting (Backend + Frontend)

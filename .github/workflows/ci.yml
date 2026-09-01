@@ -25,31 +25,10 @@ jobs:
       - name: Install dependencies
         run: make deps
 
-      - name: Build
-        run: make build
-        
-      - name: Lint & Policy Check
-        run: |
-          make lint
-          bun run policy
-
-      # Read-only: reports unformatted files and fails, without rewriting the
-      # checkout first the way the old `make format` + `git diff` gate did.
-      - name: Go Format Check
-        run: make fmt-check
-
-      - name: Go Vet
-        run: make vet
-        
-      - name: Run Backend Tests
-        run: make test-backend
-
-      - name: Run Backend Race Tests
-        run: make test-race
-
-      - name: Run Frontend Tests
-        run: make test-frontend
-
-      - name: Run Playwright E2E Tests
-        run: make test-e2e
-
+      - name: Quality gate
+        # One target, one run of each check. `make test` chains build → Biome →
+        # gofmt → go vet → Go tests → race → Vitest → Playwright. CI used to
+        # invoke overlapping targets here and ran Biome three times and Vitest
+        # twice; keeping the gate in the Makefile also stops CI drifting from
+        # what contributors run locally.
+        run: make test

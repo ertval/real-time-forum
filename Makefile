@@ -81,7 +81,10 @@ free-ports:
 # 🧪 Code Quality
 # -----------------------------------------------------
 
-test: test-backend test-race test-frontend test-e2e
+# The single quality gate: every check runs exactly once, ordered so the
+# cheapest failure surfaces first (compile → static analysis → tests). CI runs
+# this one target, so a green `make test` locally is a green pipeline.
+test: build lint fmt-check vet test-backend test-race test-frontend test-e2e
 
 verify-infra:
 	@./scripts/verify-infrastructure.sh
@@ -127,8 +130,10 @@ test-race-all:
 	@mkdir -p $(TEST_CACHE_DIR) $(TEST_TMP_DIR)
 	@GOCACHE=$(TEST_CACHE_DIR) GOTMPDIR=$(TEST_TMP_DIR) go test -race -timeout 20m ./...
 
+# Vitest only. `bun run policy` (Biome + Vitest) stays as the standalone
+# frontend gate, but calling it here would re-run the `lint` target above.
 test-frontend:
-	@bun run policy
+	@bun run test
 
 test-e2e: free-ports
 	@if node ./scripts/check-local-listener.mjs; then \
