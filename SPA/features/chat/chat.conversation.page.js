@@ -211,13 +211,33 @@ export function initChatConversation(options = {}) {
 
 		// innerHTML was just replaced, so this is a fresh node with no prior
 		// listeners — a throttled handler can be attached without leaking.
-		const onScroll = throttle(() => {
+		// ONE throttled loader is shared by both listeners below, so a gesture
+		// that fires `scroll` and `wheel` together still costs a single request.
+		const maybeLoadOlder = throttle(() => {
 			if ((scrollEl.scrollTop ?? 0) <= SCROLL_LOAD_THRESHOLD_PX) {
 				void loadOlderHistory(scrollEl, listEl);
 			}
 		}, SCROLL_THROTTLE_MS);
 
-		scrollEl.addEventListener('scroll', onScroll);
+		scrollEl.addEventListener('scroll', maybeLoadOlder);
+
+		// A batch of 10 short messages does not fill a tall panel, so
+		// scrollHeight === clientHeight and the browser emits NO `scroll` event
+		// however hard the user scrolls — on a 1080p viewport the pane measured
+		// 772px of content in a 772px box. Scroll-driven paging could therefore
+		// never bootstrap: it only worked once enough messages had arrived to
+		// overflow the panel on their own.
+		//
+		// An upward `wheel` fires whether or not the container can move, so it
+		// drives the same throttled loader. `scroll` stays the primary trigger
+		// (and is what fires once the thread does overflow); this only covers the
+		// gap. Loading still happens strictly 10 at a time — auto-filling the
+		// panel instead would show more than the last 10 messages on open.
+		scrollEl.addEventListener('wheel', (event) => {
+			if ((event?.deltaY ?? 0) < 0) {
+				maybeLoadOlder();
+			}
+		});
 	}
 
 	async function onUserSelected(event) {

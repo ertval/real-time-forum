@@ -15,20 +15,33 @@ async function flushMicrotasks() {
 	}
 }
 
-function createScrollEl({ scrollHeight = 1000, scrollTop = 0 } = {}) {
+// A real element clamps scrollTop to [0, scrollHeight - clientHeight]. The mock
+// used to store whatever it was given, which hid the case that matters here: a
+// thread too short to overflow has a maximum scrollTop of 0, so it cannot be
+// scrolled and cannot be pinned to its bottom either. clientHeight defaults to
+// 0, i.e. "freely scrollable", which is what most cases below want.
+function createScrollEl({ scrollHeight = 1000, scrollTop = 0, clientHeight = 0 } = {}) {
 	const listeners = new Map();
+	let top = scrollTop;
 	return {
 		scrollHeight,
-		scrollTop,
+		clientHeight,
+		get scrollTop() {
+			const max = Math.max(0, this.scrollHeight - this.clientHeight);
+			return Math.min(Math.max(top, 0), max);
+		},
+		set scrollTop(value) {
+			top = value;
+		},
 		addEventListener(type, handler) {
 			if (!listeners.has(type)) {
 				listeners.set(type, []);
 			}
 			listeners.get(type).push(handler);
 		},
-		dispatch(type) {
+		dispatch(type, event) {
 			for (const handler of listeners.get(type) ?? []) {
-				handler();
+				handler(event);
 			}
 		},
 	};
@@ -140,6 +153,13 @@ function scrollUpTo(scrollEl, scrollTop = 0) {
 	scrollEl.dispatch('scroll');
 }
 
+// An upward wheel over the thread. This is the only signal available when the
+// batch is too short to overflow the panel, because a container that cannot
+// move emits no `scroll` event at all.
+function wheelUp(scrollEl) {
+	scrollEl.dispatch('wheel', { deltaY: -120 });
+}
+
 describe('incremental history loading', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -167,6 +187,85 @@ describe('incremental history loading', () => {
 		await selectUser(documentRef);
 
 		expect(scrollEl.scrollTop).toBe(scrollEl.scrollHeight);
+	});
+
+	// The panel is taller than 10 short messages on any large screen, so
+	// scrollHeight === clientHeight and no `scroll` event is ever emitted.
+	// Measured on a 1080p viewport: 772px of content in a 772px box. Without a
+	// wheel fallback, older history is unreachable no matter how hard the user
+	// scrolls — it only started working once enough messages arrived to overflow.
+	test('an upward wheel pages history even when the thread cannot scroll', async () => {
+		// scrollHeight === clientHeight: nothing to scroll.
+		const scrollEl = createScrollEl({ scrollHeight: 772, scrollTop: 0, clientHeight: 772 });
+		const listEl = createListEl(scrollEl);
+		const activeRoot = createActiveRoot(scrollEl, listEl);
+		const documentRef = createDocumentRef(activeRoot);
+
+		const initial = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 11)), hasMore: true };
+		const older = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 1)), hasMore: false };
+		const fetchRef = makePagingFetch({ initial, older });
+
+		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		await selectUser(documentRef);
+
+		// No scroll event is possible here, so only the wheel can drive paging.
+		wheelUp(scrollEl);
+		await flushMicrotasks();
+
+		const olderCall = fetchRef.mock.calls.find(([url]) => String(url).includes('before_id='));
+		expect(olderCall?.[0]).toBe('/api/v1/chats/2/messages?before_id=11');
+		expect(listEl.chunks).toHaveLength(1);
+		expect(listEl.chunks[0].html.match(/data-message-id/g)).toHaveLength(10);
+	});
+
+	test('a downward wheel does not page history', async () => {
+		const scrollEl = createScrollEl({ scrollHeight: 772, scrollTop: 0, clientHeight: 772 });
+		const listEl = createListEl(scrollEl);
+		const activeRoot = createActiveRoot(scrollEl, listEl);
+		const documentRef = createDocumentRef(activeRoot);
+
+		const initial = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 11)), hasMore: true };
+		const older = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 1)), hasMore: true };
+		const fetchRef = makePagingFetch({ initial, older });
+
+		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		await selectUser(documentRef);
+
+		// Reading downwards must not drag in older history, and in a thread that
+		// cannot scroll every wheel sees scrollTop 0, so direction is the only
+		// thing separating the two gestures.
+		scrollEl.dispatch('wheel', { deltaY: 120 });
+		await flushMicrotasks();
+
+		const olderCalls = fetchRef.mock.calls.filter(([url]) => String(url).includes('before_id='));
+		expect(olderCalls).toHaveLength(0);
+	});
+
+	test('a scroll and a wheel from one gesture cost a single request', async () => {
+		const scrollEl = createScrollEl({ scrollHeight: 1000, scrollTop: 0 });
+		const listEl = createListEl(scrollEl);
+		const activeRoot = createActiveRoot(scrollEl, listEl);
+		const documentRef = createDocumentRef(activeRoot);
+
+		const initial = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 11)), hasMore: true };
+		const older = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 1)), hasMore: true };
+		const fetchRef = makePagingFetch({ initial, older });
+
+		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		await selectUser(documentRef);
+
+		// A real wheel-up over a scrollable thread fires both events; the shared
+		// throttle must coalesce them rather than paging twice. The user has
+		// already reached the top, which is when paging is armed.
+		scrollEl.scrollTop = 0;
+		for (let i = 0; i < 10; i += 1) {
+			wheelUp(scrollEl);
+			scrollEl.dispatch('scroll');
+		}
+		await flushMicrotasks();
+
+		const olderCalls = fetchRef.mock.calls.filter(([url]) => String(url).includes('before_id='));
+		expect(olderCalls).toHaveLength(1);
 	});
 
 	test('scrolling to the top loads the next batch of 10 with before_id', async () => {
