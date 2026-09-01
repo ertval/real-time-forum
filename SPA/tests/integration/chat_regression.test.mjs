@@ -606,6 +606,13 @@ describe('D06 — incremental history loading', () => {
 		selectUser(documentRef, { userId: 2, username: 'bob', isOnline: true });
 		await flushMicrotasks();
 
+		// The thread opens on its newest message. That is what makes scrolling up
+		// possible at all: left at scrollTop 0 the container has nowhere to move,
+		// so a real browser emits no scroll event and paging never runs.
+		expect(activeRoot._scroll.scrollTop).toBe(activeRoot._scroll.scrollHeight);
+
+		// Now the user scrolls up to the top, which is what triggers the load.
+		activeRoot._scroll.scrollTop = 0;
 		const previousTop = activeRoot._scroll.scrollTop;
 		activeRoot._scroll.dispatchScroll();
 		await flushMicrotasks();

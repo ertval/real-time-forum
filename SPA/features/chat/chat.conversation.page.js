@@ -260,6 +260,24 @@ export function initChatConversation(options = {}) {
 
 		bindIncrementalLoading();
 		showConversationPanel();
+		// After the panel is shown, never before: on the narrow layout the thread
+		// is still `hidden` up to this point, so its scrollHeight would read 0 and
+		// pin it to the top — exactly the bug being fixed.
+		scrollToLatest();
+	}
+
+	// A freshly rendered thread must open on its NEWEST message, the way every
+	// chat client does. Leaving it at scrollTop 0 also silently disabled
+	// incremental history: the container was already pinned to the top, so
+	// scrolling up could not move it, no `scroll` event was ever emitted, and
+	// `loadOlderHistory` never ran. Older messages were unreachable without
+	// first scrolling down.
+	function scrollToLatest() {
+		const scrollEl = activeRoot.querySelector?.(SCROLL_CONTAINER_SELECTOR);
+		if (!scrollEl || typeof scrollEl.scrollHeight !== 'number') {
+			return;
+		}
+		scrollEl.scrollTop = scrollEl.scrollHeight;
 	}
 
 	// Appends a single live message to the open thread, replacing the empty

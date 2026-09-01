@@ -130,6 +130,16 @@ async function selectUser(documentRef, { userId = 2, username = 'bob', isOnline 
 	await flushMicrotasks();
 }
 
+// A thread opens pinned to its NEWEST message, so reaching older history always
+// means scrolling up first. These cases used to dispatch a bare `scroll` on a
+// container left at scrollTop 0, which quietly encoded the bug: in a real
+// browser a container already at the top emits no scroll event at all, so
+// incremental loading was unreachable. Drive the scroll-up explicitly.
+function scrollUpTo(scrollEl, scrollTop = 0) {
+	scrollEl.scrollTop = scrollTop;
+	scrollEl.dispatch('scroll');
+}
+
 describe('incremental history loading', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -137,6 +147,26 @@ describe('incremental history loading', () => {
 
 	afterEach(() => {
 		vi.useRealTimers();
+	});
+
+	// The defect this guards: the thread rendered but was never scrolled, so it
+	// opened at scrollTop 0 showing the OLDEST of the 10. A container already at
+	// the top cannot scroll up, so it never emitted a `scroll` event and older
+	// history was unreachable by normal use. Every case below depends on this.
+	test('opens pinned to the newest message so scrolling up is possible', async () => {
+		const scrollEl = createScrollEl({ scrollHeight: 1000, scrollTop: 0 });
+		const listEl = createListEl(scrollEl);
+		const activeRoot = createActiveRoot(scrollEl, listEl);
+		const documentRef = createDocumentRef(activeRoot);
+
+		const initial = { messages: Array.from({ length: 10 }, (_, i) => msg(i + 11)), hasMore: true };
+		const older = { messages: [], hasMore: false };
+		const fetchRef = makePagingFetch({ initial, older });
+
+		initChatConversation({ windowRef: {}, documentRef, fetchRef });
+		await selectUser(documentRef);
+
+		expect(scrollEl.scrollTop).toBe(scrollEl.scrollHeight);
 	});
 
 	test('scrolling to the top loads the next batch of 10 with before_id', async () => {
@@ -152,7 +182,7 @@ describe('incremental history loading', () => {
 		initChatConversation({ windowRef: {}, documentRef, fetchRef });
 		await selectUser(documentRef);
 
-		scrollEl.dispatch('scroll');
+		scrollUpTo(scrollEl);
 		await flushMicrotasks();
 
 		// Oldest rendered id was 11, so the older page must be requested with before_id=11.
@@ -178,7 +208,7 @@ describe('incremental history loading', () => {
 		await selectUser(documentRef);
 
 		for (let i = 0; i < 25; i += 1) {
-			scrollEl.dispatch('scroll');
+			scrollUpTo(scrollEl);
 		}
 		await flushMicrotasks();
 
@@ -199,7 +229,7 @@ describe('incremental history loading', () => {
 		initChatConversation({ windowRef: {}, documentRef, fetchRef });
 		await selectUser(documentRef);
 
-		scrollEl.dispatch('scroll');
+		scrollUpTo(scrollEl, 5);
 		await flushMicrotasks();
 
 		// previousTop(5) + (newHeight 1300 - previousHeight 1000) = 305
@@ -219,7 +249,7 @@ describe('incremental history loading', () => {
 		initChatConversation({ windowRef: {}, documentRef, fetchRef });
 		await selectUser(documentRef);
 
-		scrollEl.dispatch('scroll');
+		scrollUpTo(scrollEl);
 		await flushMicrotasks();
 
 		const olderCalls = fetchRef.mock.calls.filter(([url]) => String(url).includes('before_id='));
@@ -227,7 +257,7 @@ describe('incremental history loading', () => {
 	});
 
 	test('does not load when the viewport is not near the top', async () => {
-		const scrollEl = createScrollEl({ scrollTop: 500 });
+		const scrollEl = createScrollEl({ scrollHeight: 1000, scrollTop: 500 });
 		const listEl = createListEl(scrollEl);
 		const activeRoot = createActiveRoot(scrollEl, listEl);
 		const documentRef = createDocumentRef(activeRoot);
@@ -239,7 +269,8 @@ describe('incremental history loading', () => {
 		initChatConversation({ windowRef: {}, documentRef, fetchRef });
 		await selectUser(documentRef);
 
-		scrollEl.dispatch('scroll');
+		// Mid-thread, out of the 80px threshold's reach.
+		scrollUpTo(scrollEl, 500);
 		await flushMicrotasks();
 
 		const olderCalls = fetchRef.mock.calls.filter(([url]) => String(url).includes('before_id='));
@@ -288,14 +319,14 @@ describe('incremental history loading', () => {
 		await selectUser(documentRef);
 
 		// First scroll: older fetch fails; nothing prepended, but paging stays enabled.
-		scrollEl.dispatch('scroll');
+		scrollUpTo(scrollEl);
 		await flushMicrotasks();
 		expect(listEl.chunks).toHaveLength(0);
 
 		// Let the throttle cooldown lapse, then scroll again: the retry succeeds.
 		vi.advanceTimersByTime(500);
 		await flushMicrotasks();
-		scrollEl.dispatch('scroll');
+		scrollUpTo(scrollEl);
 		await flushMicrotasks();
 
 		expect(olderCalls).toBe(2);
@@ -377,7 +408,7 @@ describe('incremental history loading', () => {
 		await selectUser(documentRef, { userId: 2 });
 
 		const first = panel;
-		first.scrollEl.dispatch('scroll');
+		scrollUpTo(first.scrollEl);
 		await flushMicrotasks();
 		expect(olderCalls).toBe(1);
 
@@ -395,7 +426,7 @@ describe('incremental history loading', () => {
 
 		// And the new thread is not wedged: scrolling up still pages.
 		vi.advanceTimersByTime(500);
-		second.scrollEl.dispatch('scroll');
+		scrollUpTo(second.scrollEl);
 		await flushMicrotasks();
 
 		expect(olderCalls).toBe(2);
@@ -416,13 +447,13 @@ describe('incremental history loading', () => {
 		await selectUser(documentRef);
 
 		// First scroll consumes the only older batch (has_more=false afterwards).
-		scrollEl.dispatch('scroll');
+		scrollUpTo(scrollEl);
 		await flushMicrotasks();
 		// Let the throttle cooldown lapse so a later scroll is a fresh leading call.
 		vi.advanceTimersByTime(500);
 		await flushMicrotasks();
 
-		scrollEl.dispatch('scroll');
+		scrollUpTo(scrollEl);
 		await flushMicrotasks();
 
 		const olderCalls = fetchRef.mock.calls.filter(([url]) => String(url).includes('before_id='));
